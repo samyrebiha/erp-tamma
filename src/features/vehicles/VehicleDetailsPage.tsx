@@ -98,6 +98,7 @@ export const VehicleDetailsPage: React.FC = () => {
           transmission: vData.transmission || 'automatic',
           mileage: vData.mileage || '',
           supplier_id: vData.supplier_id || '',
+          owner_phone: vData.owner_phone || '',
           purchase_date: vData.purchase_date || '',
           purchase_price: vData.purchase_price || '',
           selling_price: vData.selling_price || '',
@@ -201,6 +202,7 @@ export const VehicleDetailsPage: React.FC = () => {
           transmission: editFormData.transmission || null,
           mileage: editFormData.mileage ? Number(editFormData.mileage) : null,
           supplier_id: editFormData.supplier_id || null,
+          owner_phone: editFormData.owner_phone ? editFormData.owner_phone.trim() : null,
           purchase_date: editFormData.purchase_date || null,
           purchase_price: editFormData.purchase_price ? Number(editFormData.purchase_price) : null,
           selling_price: editFormData.selling_price ? Number(editFormData.selling_price) : null,
@@ -546,6 +548,19 @@ export const VehicleDetailsPage: React.FC = () => {
                 </span>
               </div>
 
+              {vehicle.owner_phone && (
+                <div className="flex items-center justify-between pb-2 border-b border-divider">
+                  <span className="text-text-muted">هاتف صاحب السيارة:</span>
+                  <a
+                    href={`tel:${vehicle.owner_phone}`}
+                    dir="ltr"
+                    className="font-bold text-primary hover:underline font-latin"
+                  >
+                    {vehicle.owner_phone}
+                  </a>
+                </div>
+              )}
+
               <div className="flex items-center justify-between pb-2 border-b border-divider">
                 <span className="text-text-muted">سعر الشراء (التكلفة الأساسية):</span>
                 <span className="font-bold text-text-primary font-latin">
@@ -773,6 +788,14 @@ export const VehicleDetailsPage: React.FC = () => {
               suffixElement="كم"
               value={editFormData.mileage || ''}
               onChange={(e) => setEditFormData({ ...editFormData, mileage: e.target.value })}
+            />
+            <Input
+              label="رقم هاتف صاحب السيارة"
+              type="tel"
+              dir="ltr"
+              placeholder="مثال: 0661234567"
+              value={editFormData.owner_phone || ''}
+              onChange={(e) => setEditFormData({ ...editFormData, owner_phone: e.target.value })}
             />
             <Input
               label="سعر الشراء (التكلفة)"

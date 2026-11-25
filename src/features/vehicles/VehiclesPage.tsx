@@ -60,6 +60,7 @@ export const VehiclesPage: React.FC = () => {
     condition_notes: '',
     status: 'available' as VehicleStatus,
     supplier_id: '',
+    owner_phone: '',
     purchase_date: new Date().toISOString().split('T')[0],
     purchase_price: '',
     selling_price: '',
@@ -202,6 +203,7 @@ export const VehiclesPage: React.FC = () => {
           condition_notes: formData.condition_notes.trim() || null,
           status: formData.status,
           supplier_id: finalSupplierId,
+          owner_phone: formData.owner_phone.trim() || null,
           purchase_date: formData.purchase_date || null,
           purchase_price: formData.purchase_price ? Number(formData.purchase_price) : null,
           selling_price: formData.selling_price ? Number(formData.selling_price) : null,
@@ -228,6 +230,7 @@ export const VehiclesPage: React.FC = () => {
         condition_notes: '',
         status: 'available',
         supplier_id: '',
+        owner_phone: '',
         purchase_date: new Date().toISOString().split('T')[0],
         purchase_price: '',
         selling_price: '',
@@ -773,6 +776,18 @@ export const VehiclesPage: React.FC = () => {
                   </div>
                 </div>
               )}
+            </div>
+
+            {/* رقم هاتف صاحب السيارة */}
+            <div className="mb-3">
+              <Input
+                label="رقم هاتف صاحب السيارة (اختياري)"
+                type="tel"
+                dir="ltr"
+                placeholder="مثال: 0661234567"
+                value={formData.owner_phone}
+                onChange={(e) => setFormData({ ...formData, owner_phone: e.target.value })}
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">

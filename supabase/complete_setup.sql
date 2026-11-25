@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS public.vehicles (
     condition_notes TEXT,
     status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available', 'reserved', 'sold', 'under_process')),
     supplier_id UUID REFERENCES public.suppliers(id) ON DELETE SET NULL,
+    owner_phone TEXT,
     purchase_date DATE,
     purchase_price NUMERIC(14,2) CHECK (purchase_price >= 0),
     selling_price NUMERIC(14,2) CHECK (selling_price >= 0),
@@ -606,6 +607,7 @@ INSERT INTO public.sales (
 -- 1. التأكد من وجود عمود الصور مصفوفة نصوص وعمود سعر البيع
 ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS images TEXT[] DEFAULT '{}'::text[];
 ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS selling_price NUMERIC(14,2) CHECK (selling_price >= 0);
+ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS owner_phone TEXT;
 
 -- 2. عرض مساعد لجدول السيارات آمن ومحمي security_invoker = true
 DROP VIEW IF EXISTS public.cars CASCADE;

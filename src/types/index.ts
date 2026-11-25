@@ -95,6 +95,7 @@ export interface Vehicle {
   condition_notes?: string | null;
   status: VehicleStatus;
   supplier_id?: string | null;
+  owner_phone?: string | null;
   purchase_date?: string | null;
   purchase_price?: number | null;
   selling_price?: number | null;
