@@ -16,6 +16,7 @@ import {
   ArrowLeftRight,
   CreditCard,
   Wrench,
+  BookOpen,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
@@ -34,6 +35,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { to: '/', label: 'لوحة التحكم المركزية', icon: LayoutDashboard },
     { to: '/vehicles', label: 'المخزون والسيارات', icon: Car },
     { to: '/sales', label: 'المبيعات والتسليم', icon: Receipt },
+    { to: '/debtors', label: 'المديونون (لكريدي)', icon: BookOpen },
     { to: '/rentals', label: 'كراء وتأجير السيارات', icon: KeyRound },
     { to: '/trade-ins', label: 'تبادل السيارات (Échange)', icon: ArrowLeftRight },
     { to: '/installments', label: 'التقسيط والديون', icon: CreditCard },

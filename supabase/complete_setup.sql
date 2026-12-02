@@ -609,6 +609,43 @@ ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS images TEXT[] DEFAULT '{}':
 ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS selling_price NUMERIC(14,2) CHECK (selling_price >= 0);
 ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS owner_phone TEXT;
 
+-- جدول دفتر المديونين (لكريدي - debtor_records)
+CREATE TABLE IF NOT EXISTS public.debtor_records (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    reference_number TEXT NOT NULL UNIQUE,
+    debtor_name TEXT NOT NULL,
+    debtor_phone TEXT NOT NULL DEFAULT '—',
+    customer_id UUID REFERENCES public.customers(id) ON DELETE SET NULL,
+    reason TEXT NOT NULL,
+    vehicle_info TEXT,
+    total_amount NUMERIC(14,2) NOT NULL CHECK (total_amount >= 0),
+    paid_amount NUMERIC(14,2) NOT NULL DEFAULT 0.00 CHECK (paid_amount >= 0),
+    debt_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    due_date DATE,
+    status TEXT NOT NULL DEFAULT 'unpaid' CHECK (status IN ('unpaid', 'partial', 'paid')),
+    notes TEXT,
+    payment_history JSONB NOT NULL DEFAULT '[]'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_debtor_records_customer_id ON public.debtor_records (customer_id);
+ALTER TABLE public.debtor_records ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+    DROP POLICY IF EXISTS "debtors_select" ON public.debtor_records;
+    DROP POLICY IF EXISTS "debtors_insert" ON public.debtor_records;
+    DROP POLICY IF EXISTS "debtors_update" ON public.debtor_records;
+    DROP POLICY IF EXISTS "debtors_delete" ON public.debtor_records;
+EXCEPTION WHEN OTHERS THEN NULL;
+END $$;
+
+CREATE POLICY "debtors_select" ON public.debtor_records FOR SELECT USING (debtor_name IS NOT NULL);
+CREATE POLICY "debtors_insert" ON public.debtor_records FOR INSERT WITH CHECK (debtor_name IS NOT NULL AND total_amount >= 0);
+CREATE POLICY "debtors_update" ON public.debtor_records FOR UPDATE USING (id IS NOT NULL) WITH CHECK (id IS NOT NULL);
+CREATE POLICY "debtors_delete" ON public.debtor_records FOR DELETE USING (id IS NOT NULL);
+
 -- 2. عرض مساعد لجدول السيارات آمن ومحمي security_invoker = true
 DROP VIEW IF EXISTS public.cars CASCADE;
 CREATE VIEW public.cars WITH (security_invoker = true) AS

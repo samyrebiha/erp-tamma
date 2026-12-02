@@ -274,3 +274,34 @@ export interface VehicleExpense {
 
   vehicle?: Vehicle | null;
 }
+
+// ----------------------------------------------------
+// دفتر المديونين (لكريدي - Debtors / Credit Ledger)
+// ----------------------------------------------------
+export interface DebtorPaymentEntry {
+  id: string;
+  amount: number;
+  payment_date: string;
+  payment_method: PaymentMethod;
+  notes?: string | null;
+}
+
+export interface DebtorRecord {
+  id: string;
+  reference_number: string;
+  debtor_name: string;
+  debtor_phone: string;
+  customer_id?: string | null;
+  reason: string;
+  vehicle_info?: string | null;
+  total_amount: number;
+  paid_amount: number;
+  debt_date: string;
+  due_date?: string | null;
+  status: 'unpaid' | 'partial' | 'paid';
+  notes?: string | null;
+  payment_history: DebtorPaymentEntry[];
+  created_at: string;
+  updated_at: string;
+}
+

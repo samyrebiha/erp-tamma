@@ -14,6 +14,9 @@ import {
   TradeIn,
   PaymentRecord,
   VehicleExpense,
+  DebtorRecord,
+  DebtorPaymentEntry,
+  PaymentMethod,
 } from '../types';
 import { generateReferenceNumber } from './utils';
 
@@ -1582,6 +1585,211 @@ export const api = {
         setLocalItem('vehicles', vehicles);
       }
     }
+    return true;
+  },
+
+  // --------------------------------------------------
+  // 11. إدارة المديونين ودفتر لكريدي (Debtors / Credit Ledger)
+  // --------------------------------------------------
+  async getDebtors(): Promise<DebtorRecord[]> {
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabase
+          .from('debtor_records')
+          .select('*')
+          .order('created_at', { ascending: false });
+        if (!error && data) {
+          const formatted = (data as any[]).map((d) => ({
+            ...d,
+            total_amount: Number(d.total_amount) || 0,
+            paid_amount: Number(d.paid_amount) || 0,
+            payment_history: Array.isArray(d.payment_history) ? d.payment_history : [],
+          })) as DebtorRecord[];
+          setLocalItem('debtor_records', formatted);
+          return formatted;
+        }
+      } catch (err) {
+        console.warn('Supabase getDebtors fallback:', err);
+      }
+    }
+
+    return getLocalItem<DebtorRecord[]>('debtor_records', []);
+  },
+
+  async getDebtorById(id: string): Promise<DebtorRecord | null> {
+    const list = await this.getDebtors();
+    return list.find((d) => d.id === id) || null;
+  },
+
+  async createDebtor(
+    data: Omit<DebtorRecord, 'id' | 'reference_number' | 'status' | 'payment_history' | 'created_at' | 'updated_at'>
+  ): Promise<DebtorRecord> {
+    const id = crypto.randomUUID();
+    const reference_number = generateReferenceNumber('CRD');
+    const now = new Date().toISOString();
+
+    const total = Math.max(0, Number(data.total_amount) || 0);
+    const initialPaid = Math.min(total, Math.max(0, Number(data.paid_amount) || 0));
+
+    let status: 'unpaid' | 'partial' | 'paid' = 'unpaid';
+    if (initialPaid >= total && total > 0) status = 'paid';
+    else if (initialPaid > 0) status = 'partial';
+
+    const initialHistory: DebtorPaymentEntry[] =
+      initialPaid > 0
+        ? [
+            {
+              id: crypto.randomUUID(),
+              amount: initialPaid,
+              payment_date: data.debt_date || now.split('T')[0],
+              payment_method: 'cash',
+              notes: 'دفعة أولى / تسبيق عند التسجيل',
+            },
+          ]
+        : [];
+
+    const newDebtor: DebtorRecord = {
+      ...data,
+      id,
+      reference_number,
+      total_amount: total,
+      paid_amount: initialPaid,
+      status,
+      payment_history: initialHistory,
+      created_at: now,
+      updated_at: now,
+    };
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('debtor_records').insert([newDebtor]);
+      } catch (err) {
+        console.warn('Supabase createDebtor fallback:', err);
+      }
+    }
+
+    const current = getLocalItem<DebtorRecord[]>('debtor_records', []);
+    setLocalItem('debtor_records', [newDebtor, ...current]);
+    return newDebtor;
+  },
+
+  async updateDebtor(
+    id: string,
+    updates: Partial<Pick<DebtorRecord, 'debtor_name' | 'debtor_phone' | 'reason' | 'vehicle_info' | 'total_amount' | 'debt_date' | 'due_date' | 'notes'>>
+  ): Promise<DebtorRecord> {
+    const current = await this.getDebtors();
+    const idx = current.findIndex((d) => d.id === id);
+    if (idx === -1) throw new Error('سجل المديون غير موجود');
+
+    const existing = current[idx];
+    const newTotal = updates.total_amount !== undefined ? Math.max(0, Number(updates.total_amount)) : existing.total_amount;
+    const paid = existing.paid_amount;
+
+    let status: 'unpaid' | 'partial' | 'paid' = 'unpaid';
+    if (paid >= newTotal && newTotal > 0) status = 'paid';
+    else if (paid > 0) status = 'partial';
+
+    const now = new Date().toISOString();
+    const updated: DebtorRecord = {
+      ...existing,
+      ...updates,
+      total_amount: newTotal,
+      status,
+      updated_at: now,
+    };
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase
+          .from('debtor_records')
+          .update({
+            debtor_name: updated.debtor_name,
+            debtor_phone: updated.debtor_phone,
+            reason: updated.reason,
+            vehicle_info: updated.vehicle_info,
+            total_amount: updated.total_amount,
+            debt_date: updated.debt_date,
+            due_date: updated.due_date,
+            notes: updated.notes,
+            status: updated.status,
+            updated_at: now,
+          })
+          .eq('id', id);
+      } catch (err) {
+        console.warn('Supabase updateDebtor error:', err);
+      }
+    }
+
+    current[idx] = updated;
+    setLocalItem('debtor_records', current);
+    return updated;
+  },
+
+  async addDebtorPayment(
+    debtorId: string,
+    payment: { amount: number; payment_date: string; payment_method: PaymentMethod; notes?: string | null }
+  ): Promise<DebtorRecord> {
+    const current = await this.getDebtors();
+    const idx = current.findIndex((d) => d.id === debtorId);
+    if (idx === -1) throw new Error('سجل المديون غير موجود');
+
+    const target = current[idx];
+    const addAmount = Math.max(0, Number(payment.amount) || 0);
+    if (addAmount <= 0) throw new Error('يرجى إدخال مبلغ صحيح أكبر من الصفر');
+
+    const newPaid = Math.min(target.total_amount, target.paid_amount + addAmount);
+    let status: 'unpaid' | 'partial' | 'paid' = 'unpaid';
+    if (newPaid >= target.total_amount) status = 'paid';
+    else if (newPaid > 0) status = 'partial';
+
+    const entry: DebtorPaymentEntry = {
+      id: crypto.randomUUID(),
+      amount: addAmount,
+      payment_date: payment.payment_date || new Date().toISOString().split('T')[0],
+      payment_method: payment.payment_method || 'cash',
+      notes: payment.notes || null,
+    };
+
+    const now = new Date().toISOString();
+    const updated: DebtorRecord = {
+      ...target,
+      paid_amount: newPaid,
+      status,
+      payment_history: [entry, ...(target.payment_history || [])],
+      updated_at: now,
+    };
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase
+          .from('debtor_records')
+          .update({
+            paid_amount: updated.paid_amount,
+            status: updated.status,
+            payment_history: updated.payment_history,
+            updated_at: now,
+          })
+          .eq('id', debtorId);
+      } catch (err) {
+        console.warn('Supabase addDebtorPayment error:', err);
+      }
+    }
+
+    current[idx] = updated;
+    setLocalItem('debtor_records', current);
+    return updated;
+  },
+
+  async deleteDebtor(id: string): Promise<boolean> {
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('debtor_records').delete().eq('id', id);
+      } catch (err) {
+        console.warn('Supabase deleteDebtor error:', err);
+      }
+    }
+    const current = getLocalItem<DebtorRecord[]>('debtor_records', []);
+    setLocalItem('debtor_records', current.filter((d) => d.id !== id));
     return true;
   },
 };

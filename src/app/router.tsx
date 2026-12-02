@@ -18,6 +18,8 @@ import { TradeInDocumentPrint } from '../features/trade-ins/TradeInDocumentPrint
 import { InstallmentsPage } from '../features/installments/InstallmentsPage';
 import { PaymentReceiptPrint } from '../features/installments/PaymentReceiptPrint';
 import { ExpensesPage } from '../features/expenses/ExpensesPage';
+import { DebtorsPage } from '../features/debtors/DebtorsPage';
+import { DebtorStatementPrint } from '../features/debtors/DebtorStatementPrint';
 
 export const router = createBrowserRouter([
   // الصفحات داخل التخطيط العام (مع القائمة والشريط العلوي)
@@ -48,6 +50,10 @@ export const router = createBrowserRouter([
       {
         path: 'trade-ins',
         element: <TradeInsPage />,
+      },
+      {
+        path: 'debtors',
+        element: <DebtorsPage />,
       },
       {
         path: 'installments',
@@ -95,6 +101,10 @@ export const router = createBrowserRouter([
   {
     path: 'installments/:id/receipt',
     element: <PaymentReceiptPrint />,
+  },
+  {
+    path: 'debtors/:id/print',
+    element: <DebtorStatementPrint />,
   },
   // إعادة التوجيه الافتراضية
   {

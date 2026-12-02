@@ -36,6 +36,36 @@ export const AppLayout: React.FC = () => {
         subtitle: 'تسجيل عمليات البيع، ربط المشتري، وإصدار وثائق التسليم الرسمية A4',
       };
     }
+    if (path.startsWith('/debtors')) {
+      return {
+        title: 'دفتر المديونين (لكريدي)',
+        subtitle: 'متابعة الديون، باقي أثمان السيارات، مواعيد السداد، وكشوف الحسابات',
+      };
+    }
+    if (path.startsWith('/rentals')) {
+      return {
+        title: 'كراء وتأجير السيارات',
+        subtitle: 'إدارة عقود الكراء، مبالغ الضمان، وتواريخ التسليم والاستلام',
+      };
+    }
+    if (path.startsWith('/trade-ins')) {
+      return {
+        title: 'تبادل السيارات (Échange)',
+        subtitle: 'تسجيل عمليات استبدال المركبات واحتساب الفارق المالي (Soulte)',
+      };
+    }
+    if (path.startsWith('/installments')) {
+      return {
+        title: 'أقساط عقود المبيعات وسندات القبض',
+        subtitle: 'متابعة الدفعات الجزئية للمبيعات وإصدار إيصالات الاستلام',
+      };
+    }
+    if (path.startsWith('/expenses')) {
+      return {
+        title: 'سجل مصاريف وتجهيز المركبات',
+        subtitle: 'تتبع تكاليف الصيانة، قطع الغيار، والدهان لكل سيارة',
+      };
+    }
     if (path.startsWith('/customers')) {
       return {
         title: 'سجل العملاء والمشترين',
