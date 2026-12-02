@@ -305,3 +305,65 @@ export interface DebtorRecord {
   updated_at: string;
 }
 
+// ----------------------------------------------------
+// مصاريف المعرض العامة (Showroom Operational Expenses)
+// ----------------------------------------------------
+export type ShowroomExpenseCategory =
+  | 'electricity_gas'
+  | 'water'
+  | 'rent'
+  | 'internet_phone'
+  | 'hospitality'
+  | 'cleaning_office'
+  | 'taxes_fees'
+  | 'marketing'
+  | 'other';
+
+export interface ShowroomExpense {
+  id: string;
+  reference_number: string;
+  category: ShowroomExpenseCategory;
+  title: string;
+  amount: number;
+  expense_date: string;
+  payment_method: PaymentMethod;
+  beneficiary?: string | null;
+  notes?: string | null;
+  created_at: string;
+}
+
+// ----------------------------------------------------
+// العمال، السلاك، مصاريفهم، وعمولات البيع (Workers & Payroll)
+// ----------------------------------------------------
+export interface Worker {
+  id: string;
+  full_name: string;
+  phone: string;
+  role_title: string;
+  monthly_salary: number;
+  hire_date: string;
+  status: 'active' | 'inactive';
+  notes?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type WorkerTransactionType = 'salary' | 'expense' | 'commission' | 'bonus';
+
+export interface WorkerTransaction {
+  id: string;
+  reference_number: string;
+  worker_id: string;
+  transaction_type: WorkerTransactionType;
+  amount: number;
+  transaction_date: string;
+  payment_method: PaymentMethod;
+  vehicle_id?: string | null;
+  vehicle_title?: string | null;
+  description: string;
+  notes?: string | null;
+  created_at: string;
+
+  worker?: Worker | null;
+}
+

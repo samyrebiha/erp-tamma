@@ -17,6 +17,9 @@ import {
   DebtorRecord,
   DebtorPaymentEntry,
   PaymentMethod,
+  ShowroomExpense,
+  Worker,
+  WorkerTransaction,
 } from '../types';
 import { generateReferenceNumber } from './utils';
 
@@ -1790,6 +1793,300 @@ export const api = {
     }
     const current = getLocalItem<DebtorRecord[]>('debtor_records', []);
     setLocalItem('debtor_records', current.filter((d) => d.id !== id));
+    return true;
+  },
+
+  // --------------------------------------------------
+  // 12. مصاريف المعرض العامة (Showroom Operational Expenses)
+  // --------------------------------------------------
+  async getShowroomExpenses(): Promise<ShowroomExpense[]> {
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabase
+          .from('showroom_expenses')
+          .select('*')
+          .order('expense_date', { ascending: false });
+        if (!error && data) {
+          const list = (data as any[]).map((e) => ({
+            ...e,
+            amount: Number(e.amount) || 0,
+          })) as ShowroomExpense[];
+          setLocalItem('showroom_expenses', list);
+          return list;
+        }
+      } catch (err) {
+        console.warn('Supabase getShowroomExpenses fallback:', err);
+      }
+    }
+    return getLocalItem<ShowroomExpense[]>('showroom_expenses', []);
+  },
+
+  async createShowroomExpense(
+    data: Omit<ShowroomExpense, 'id' | 'reference_number' | 'created_at'>
+  ): Promise<ShowroomExpense> {
+    const id = crypto.randomUUID();
+    const reference_number = generateReferenceNumber('EXP');
+    const now = new Date().toISOString();
+
+    const newItem: ShowroomExpense = {
+      ...data,
+      id,
+      reference_number,
+      amount: Math.max(0, Number(data.amount) || 0),
+      created_at: now,
+    };
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('showroom_expenses').insert([newItem]);
+      } catch (err) {
+        console.warn('Supabase createShowroomExpense fallback:', err);
+      }
+    }
+
+    const current = getLocalItem<ShowroomExpense[]>('showroom_expenses', []);
+    setLocalItem('showroom_expenses', [newItem, ...current]);
+    return newItem;
+  },
+
+  async updateShowroomExpense(
+    id: string,
+    updates: Partial<Omit<ShowroomExpense, 'id' | 'reference_number' | 'created_at'>>
+  ): Promise<ShowroomExpense> {
+    const current = await this.getShowroomExpenses();
+    const idx = current.findIndex((e) => e.id === id);
+    if (idx === -1) throw new Error('سجل المصروف غير موجود');
+
+    const updated: ShowroomExpense = {
+      ...current[idx],
+      ...updates,
+      amount: updates.amount !== undefined ? Math.max(0, Number(updates.amount)) : current[idx].amount,
+    };
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase
+          .from('showroom_expenses')
+          .update({
+            category: updated.category,
+            title: updated.title,
+            amount: updated.amount,
+            expense_date: updated.expense_date,
+            payment_method: updated.payment_method,
+            beneficiary: updated.beneficiary,
+            notes: updated.notes,
+          })
+          .eq('id', id);
+      } catch (err) {
+        console.warn('Supabase updateShowroomExpense error:', err);
+      }
+    }
+
+    current[idx] = updated;
+    setLocalItem('showroom_expenses', current);
+    return updated;
+  },
+
+  async deleteShowroomExpense(id: string): Promise<boolean> {
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('showroom_expenses').delete().eq('id', id);
+      } catch (err) {
+        console.warn('Supabase deleteShowroomExpense error:', err);
+      }
+    }
+    const current = getLocalItem<ShowroomExpense[]>('showroom_expenses', []);
+    setLocalItem('showroom_expenses', current.filter((e) => e.id !== id));
+    return true;
+  },
+
+  // --------------------------------------------------
+  // 13. إدارة العمال، السلاك، مصاريفهم، وعمولات البيع (Workers)
+  // --------------------------------------------------
+  async getWorkers(): Promise<Worker[]> {
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabase
+          .from('workers')
+          .select('*')
+          .order('created_at', { ascending: false });
+        if (!error && data) {
+          const list = (data as any[]).map((w) => ({
+            ...w,
+            monthly_salary: Number(w.monthly_salary) || 0,
+          })) as Worker[];
+          setLocalItem('workers', list);
+          return list;
+        }
+      } catch (err) {
+        console.warn('Supabase getWorkers fallback:', err);
+      }
+    }
+    return getLocalItem<Worker[]>('workers', []);
+  },
+
+  async getWorkerById(id: string): Promise<Worker | null> {
+    const list = await this.getWorkers();
+    return list.find((w) => w.id === id) || null;
+  },
+
+  async createWorker(
+    data: Omit<Worker, 'id' | 'created_at' | 'updated_at'>
+  ): Promise<Worker> {
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    const newWorker: Worker = {
+      ...data,
+      id,
+      monthly_salary: Math.max(0, Number(data.monthly_salary) || 0),
+      created_at: now,
+      updated_at: now,
+    };
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('workers').insert([newWorker]);
+      } catch (err) {
+        console.warn('Supabase createWorker fallback:', err);
+      }
+    }
+
+    const current = getLocalItem<Worker[]>('workers', []);
+    setLocalItem('workers', [newWorker, ...current]);
+    return newWorker;
+  },
+
+  async updateWorker(
+    id: string,
+    updates: Partial<Omit<Worker, 'id' | 'created_at' | 'updated_at'>>
+  ): Promise<Worker> {
+    const current = await this.getWorkers();
+    const idx = current.findIndex((w) => w.id === id);
+    if (idx === -1) throw new Error('سجل العامل غير موجود');
+
+    const now = new Date().toISOString();
+    const updated: Worker = {
+      ...current[idx],
+      ...updates,
+      monthly_salary:
+        updates.monthly_salary !== undefined
+          ? Math.max(0, Number(updates.monthly_salary))
+          : current[idx].monthly_salary,
+      updated_at: now,
+    };
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase
+          .from('workers')
+          .update({
+            full_name: updated.full_name,
+            phone: updated.phone,
+            role_title: updated.role_title,
+            monthly_salary: updated.monthly_salary,
+            hire_date: updated.hire_date,
+            status: updated.status,
+            notes: updated.notes,
+            updated_at: now,
+          })
+          .eq('id', id);
+      } catch (err) {
+        console.warn('Supabase updateWorker error:', err);
+      }
+    }
+
+    current[idx] = updated;
+    setLocalItem('workers', current);
+    return updated;
+  },
+
+  async deleteWorker(id: string): Promise<boolean> {
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('worker_transactions').delete().eq('worker_id', id);
+        await supabase.from('workers').delete().eq('id', id);
+      } catch (err) {
+        console.warn('Supabase deleteWorker error:', err);
+      }
+    }
+    const workers = getLocalItem<Worker[]>('workers', []);
+    setLocalItem('workers', workers.filter((w) => w.id !== id));
+    const txs = getLocalItem<WorkerTransaction[]>('worker_transactions', []);
+    setLocalItem('worker_transactions', txs.filter((t) => t.worker_id !== id));
+    return true;
+  },
+
+  async getWorkerTransactions(workerId?: string): Promise<WorkerTransaction[]> {
+    const workers = await this.getWorkers();
+
+    if (isSupabaseConfigured) {
+      try {
+        let q = supabase
+          .from('worker_transactions')
+          .select('*')
+          .order('transaction_date', { ascending: false });
+        if (workerId) q = q.eq('worker_id', workerId);
+        const { data, error } = await q;
+        if (!error && data) {
+          const list = (data as any[]).map((t) => ({
+            ...t,
+            amount: Number(t.amount) || 0,
+            worker: workers.find((w) => w.id === t.worker_id) || null,
+          })) as WorkerTransaction[];
+          if (!workerId) setLocalItem('worker_transactions', list);
+          return list;
+        }
+      } catch (err) {
+        console.warn('Supabase getWorkerTransactions fallback:', err);
+      }
+    }
+
+    let txs = getLocalItem<WorkerTransaction[]>('worker_transactions', []);
+    if (workerId) txs = txs.filter((t) => t.worker_id === workerId);
+    return txs.map((t) => ({
+      ...t,
+      worker: workers.find((w) => w.id === t.worker_id) || null,
+    }));
+  },
+
+  async createWorkerTransaction(
+    data: Omit<WorkerTransaction, 'id' | 'reference_number' | 'created_at' | 'worker'>
+  ): Promise<WorkerTransaction> {
+    const id = crypto.randomUUID();
+    const reference_number = generateReferenceNumber('WRK');
+    const now = new Date().toISOString();
+
+    const newTx: WorkerTransaction = {
+      ...data,
+      id,
+      reference_number,
+      amount: Math.max(0, Number(data.amount) || 0),
+      created_at: now,
+    };
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('worker_transactions').insert([newTx]);
+      } catch (err) {
+        console.warn('Supabase createWorkerTransaction fallback:', err);
+      }
+    }
+
+    const current = getLocalItem<WorkerTransaction[]>('worker_transactions', []);
+    setLocalItem('worker_transactions', [newTx, ...current]);
+    return newTx;
+  },
+
+  async deleteWorkerTransaction(id: string): Promise<boolean> {
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('worker_transactions').delete().eq('id', id);
+      } catch (err) {
+        console.warn('Supabase deleteWorkerTransaction error:', err);
+      }
+    }
+    const current = getLocalItem<WorkerTransaction[]>('worker_transactions', []);
+    setLocalItem('worker_transactions', current.filter((t) => t.id !== id));
     return true;
   },
 };

@@ -17,6 +17,8 @@ import {
   CreditCard,
   Wrench,
   BookOpen,
+  Zap,
+  UserCheck,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
@@ -40,6 +42,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { to: '/trade-ins', label: 'تبادل السيارات (Échange)', icon: ArrowLeftRight },
     { to: '/installments', label: 'التقسيط والديون', icon: CreditCard },
     { to: '/expenses', label: 'مصاريف وصيانة المركبات', icon: Wrench },
+    { to: '/showroom-expenses', label: 'مصاريف المعرض (كهرباء وغيرها)', icon: Zap },
+    { to: '/workers', label: 'العمال (السلاك والعمولات)', icon: UserCheck },
     { to: '/customers', label: 'إدارة العملاء', icon: Users },
     { to: '/suppliers', label: 'إدارة الموردين', icon: Truck },
     { to: '/reports', label: 'التقارير والمؤشرات', icon: BarChart3 },

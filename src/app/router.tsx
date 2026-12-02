@@ -20,6 +20,9 @@ import { PaymentReceiptPrint } from '../features/installments/PaymentReceiptPrin
 import { ExpensesPage } from '../features/expenses/ExpensesPage';
 import { DebtorsPage } from '../features/debtors/DebtorsPage';
 import { DebtorStatementPrint } from '../features/debtors/DebtorStatementPrint';
+import { ShowroomExpensesPage } from '../features/showroom-expenses/ShowroomExpensesPage';
+import { WorkersPage } from '../features/workers/WorkersPage';
+import { WorkerStatementPrint } from '../features/workers/WorkerStatementPrint';
 
 export const router = createBrowserRouter([
   // الصفحات داخل التخطيط العام (مع القائمة والشريط العلوي)
@@ -64,6 +67,14 @@ export const router = createBrowserRouter([
         element: <ExpensesPage />,
       },
       {
+        path: 'showroom-expenses',
+        element: <ShowroomExpensesPage />,
+      },
+      {
+        path: 'workers',
+        element: <WorkersPage />,
+      },
+      {
         path: 'customers',
         element: <CustomersPage />,
       },
@@ -105,6 +116,10 @@ export const router = createBrowserRouter([
   {
     path: 'debtors/:id/print',
     element: <DebtorStatementPrint />,
+  },
+  {
+    path: 'workers/:id/print',
+    element: <WorkerStatementPrint />,
   },
   // إعادة التوجيه الافتراضية
   {

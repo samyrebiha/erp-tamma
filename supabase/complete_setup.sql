@@ -646,6 +646,95 @@ CREATE POLICY "debtors_insert" ON public.debtor_records FOR INSERT WITH CHECK (d
 CREATE POLICY "debtors_update" ON public.debtor_records FOR UPDATE USING (id IS NOT NULL) WITH CHECK (id IS NOT NULL);
 CREATE POLICY "debtors_delete" ON public.debtor_records FOR DELETE USING (id IS NOT NULL);
 
+-- جدول مصاريف المعرض العامة (showroom_expenses)
+CREATE TABLE IF NOT EXISTS public.showroom_expenses (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    reference_number TEXT NOT NULL UNIQUE,
+    category TEXT NOT NULL,
+    title TEXT NOT NULL,
+    amount NUMERIC(14,2) NOT NULL CHECK (amount >= 0),
+    expense_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    payment_method TEXT NOT NULL DEFAULT 'cash',
+    beneficiary TEXT,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.showroom_expenses ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+    DROP POLICY IF EXISTS "showroom_exp_select" ON public.showroom_expenses;
+    DROP POLICY IF EXISTS "showroom_exp_insert" ON public.showroom_expenses;
+    DROP POLICY IF EXISTS "showroom_exp_update" ON public.showroom_expenses;
+    DROP POLICY IF EXISTS "showroom_exp_delete" ON public.showroom_expenses;
+EXCEPTION WHEN OTHERS THEN NULL;
+END $$;
+
+CREATE POLICY "showroom_exp_select" ON public.showroom_expenses FOR SELECT USING (title IS NOT NULL);
+CREATE POLICY "showroom_exp_insert" ON public.showroom_expenses FOR INSERT WITH CHECK (title IS NOT NULL AND amount >= 0);
+CREATE POLICY "showroom_exp_update" ON public.showroom_expenses FOR UPDATE USING (id IS NOT NULL) WITH CHECK (id IS NOT NULL);
+CREATE POLICY "showroom_exp_delete" ON public.showroom_expenses FOR DELETE USING (id IS NOT NULL);
+
+-- جدول العمال (workers) وحركات السلاك والمصاريف والعمولات (worker_transactions)
+CREATE TABLE IF NOT EXISTS public.workers (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    full_name TEXT NOT NULL,
+    phone TEXT NOT NULL DEFAULT '—',
+    role_title TEXT NOT NULL,
+    monthly_salary NUMERIC(14,2) NOT NULL DEFAULT 0.00 CHECK (monthly_salary >= 0),
+    hire_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.worker_transactions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    reference_number TEXT NOT NULL UNIQUE,
+    worker_id UUID NOT NULL REFERENCES public.workers(id) ON DELETE CASCADE,
+    transaction_type TEXT NOT NULL CHECK (transaction_type IN ('salary', 'expense', 'commission', 'bonus')),
+    amount NUMERIC(14,2) NOT NULL CHECK (amount >= 0),
+    transaction_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    payment_method TEXT NOT NULL DEFAULT 'cash',
+    vehicle_id UUID REFERENCES public.vehicles(id) ON DELETE SET NULL,
+    vehicle_title TEXT,
+    description TEXT NOT NULL,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_worker_transactions_worker_id ON public.worker_transactions (worker_id);
+CREATE INDEX IF NOT EXISTS idx_worker_transactions_vehicle_id ON public.worker_transactions (vehicle_id);
+
+ALTER TABLE public.workers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.worker_transactions ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+    DROP POLICY IF EXISTS "workers_select" ON public.workers;
+    DROP POLICY IF EXISTS "workers_insert" ON public.workers;
+    DROP POLICY IF EXISTS "workers_update" ON public.workers;
+    DROP POLICY IF EXISTS "workers_delete" ON public.workers;
+
+    DROP POLICY IF EXISTS "worker_tx_select" ON public.worker_transactions;
+    DROP POLICY IF EXISTS "worker_tx_insert" ON public.worker_transactions;
+    DROP POLICY IF EXISTS "worker_tx_update" ON public.worker_transactions;
+    DROP POLICY IF EXISTS "worker_tx_delete" ON public.worker_transactions;
+EXCEPTION WHEN OTHERS THEN NULL;
+END $$;
+
+CREATE POLICY "workers_select" ON public.workers FOR SELECT USING (full_name IS NOT NULL);
+CREATE POLICY "workers_insert" ON public.workers FOR INSERT WITH CHECK (full_name IS NOT NULL);
+CREATE POLICY "workers_update" ON public.workers FOR UPDATE USING (id IS NOT NULL) WITH CHECK (id IS NOT NULL);
+CREATE POLICY "workers_delete" ON public.workers FOR DELETE USING (id IS NOT NULL);
+
+CREATE POLICY "worker_tx_select" ON public.worker_transactions FOR SELECT USING (worker_id IS NOT NULL);
+CREATE POLICY "worker_tx_insert" ON public.worker_transactions FOR INSERT WITH CHECK (worker_id IS NOT NULL AND amount >= 0);
+CREATE POLICY "worker_tx_update" ON public.worker_transactions FOR UPDATE USING (id IS NOT NULL) WITH CHECK (id IS NOT NULL);
+CREATE POLICY "worker_tx_delete" ON public.worker_transactions FOR DELETE USING (id IS NOT NULL);
+
 -- 2. عرض مساعد لجدول السيارات آمن ومحمي security_invoker = true
 DROP VIEW IF EXISTS public.cars CASCADE;
 CREATE VIEW public.cars WITH (security_invoker = true) AS

@@ -239,3 +239,4 @@ export const DebtorStatementPrint: React.FC = () => {
     </div>
   );
 };
+

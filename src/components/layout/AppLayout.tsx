@@ -66,6 +66,18 @@ export const AppLayout: React.FC = () => {
         subtitle: 'تتبع تكاليف الصيانة، قطع الغيار، والدهان لكل سيارة',
       };
     }
+    if (path.startsWith('/showroom-expenses')) {
+      return {
+        title: 'مصاريف المعرض التشغيلية',
+        subtitle: 'متابعة فواتير الكهرباء والغاز، الكراء، الإنترنت، الضيافة، والمصاريف اليومية',
+      };
+    }
+    if (path.startsWith('/workers')) {
+      return {
+        title: 'إدارة العمال، السلاك، وعمولات البيع',
+        subtitle: 'متابعة سلاك العمال، مصاريفهم والتسبيقات، وعمولة بيع السيارات',
+      };
+    }
     if (path.startsWith('/customers')) {
       return {
         title: 'سجل العملاء والمشترين',
