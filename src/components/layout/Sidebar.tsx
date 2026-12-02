@@ -19,6 +19,7 @@ import {
   BookOpen,
   Zap,
   UserCheck,
+  TrendingUp,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
@@ -37,6 +38,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { to: '/', label: 'لوحة التحكم المركزية', icon: LayoutDashboard },
     { to: '/vehicles', label: 'المخزون والسيارات', icon: Car },
     { to: '/sales', label: 'المبيعات والتسليم', icon: Receipt },
+    { to: '/revenues', label: 'الإيرادات والمداخيل', icon: TrendingUp },
     { to: '/debtors', label: 'المديونون (لكريدي)', icon: BookOpen },
     { to: '/rentals', label: 'كراء وتأجير السيارات', icon: KeyRound },
     { to: '/trade-ins', label: 'تبادل السيارات (Échange)', icon: ArrowLeftRight },

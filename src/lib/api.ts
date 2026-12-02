@@ -20,6 +20,7 @@ import {
   ShowroomExpense,
   Worker,
   WorkerTransaction,
+  RevenueRecord,
 } from '../types';
 import { generateReferenceNumber } from './utils';
 
@@ -2087,6 +2088,122 @@ export const api = {
     }
     const current = getLocalItem<WorkerTransaction[]>('worker_transactions', []);
     setLocalItem('worker_transactions', current.filter((t) => t.id !== id));
+    return true;
+  },
+
+  // --------------------------------------------------
+  // 14. إدارة الإيرادات والمداخيل المتنوعة والعشوائية (Revenues)
+  // --------------------------------------------------
+  async getRevenues(): Promise<RevenueRecord[]> {
+    const [sales, vehicles] = await Promise.all([this.getSales(), this.getVehicles()]);
+
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabase
+          .from('revenues')
+          .select('*')
+          .order('revenue_date', { ascending: false });
+        if (!error && data) {
+          const list = (data as any[]).map((r) => ({
+            ...r,
+            amount: Number(r.amount) || 0,
+            sale: r.sale_id ? sales.find((s) => s.id === r.sale_id) || null : null,
+            vehicle: r.vehicle_id ? vehicles.find((v) => v.id === r.vehicle_id) || null : null,
+          })) as RevenueRecord[];
+          setLocalItem('revenues', list);
+          return list;
+        }
+      } catch (err) {
+        console.warn('Supabase getRevenues fallback:', err);
+      }
+    }
+
+    const local = getLocalItem<RevenueRecord[]>('revenues', []);
+    return local.map((r) => ({
+      ...r,
+      sale: r.sale_id ? sales.find((s) => s.id === r.sale_id) || null : null,
+      vehicle: r.vehicle_id ? vehicles.find((v) => v.id === r.vehicle_id) || null : null,
+    }));
+  },
+
+  async createRevenue(
+    data: Omit<RevenueRecord, 'id' | 'reference_number' | 'created_at' | 'sale' | 'vehicle'>
+  ): Promise<RevenueRecord> {
+    const id = crypto.randomUUID();
+    const reference_number = generateReferenceNumber('REV');
+    const now = new Date().toISOString();
+
+    const dbPayload = {
+      ...data,
+      id,
+      reference_number,
+      amount: Math.max(0, Number(data.amount) || 0),
+      created_at: now,
+    };
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('revenues').insert([dbPayload]);
+      } catch (err) {
+        console.warn('Supabase createRevenue fallback:', err);
+      }
+    }
+
+    const current = getLocalItem<RevenueRecord[]>('revenues', []);
+    setLocalItem('revenues', [dbPayload, ...current]);
+    return dbPayload;
+  },
+
+  async updateRevenue(
+    id: string,
+    updates: Partial<Omit<RevenueRecord, 'id' | 'reference_number' | 'created_at' | 'sale' | 'vehicle'>>
+  ): Promise<RevenueRecord> {
+    const current = getLocalItem<RevenueRecord[]>('revenues', []);
+    const idx = current.findIndex((r) => r.id === id);
+    if (idx === -1) throw new Error('سجل الإيراد غير موجود');
+
+    const updated: RevenueRecord = {
+      ...current[idx],
+      ...updates,
+      amount: updates.amount !== undefined ? Math.max(0, Number(updates.amount)) : current[idx].amount,
+    };
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase
+          .from('revenues')
+          .update({
+            category: updated.category,
+            title: updated.title,
+            amount: updated.amount,
+            revenue_date: updated.revenue_date,
+            payment_method: updated.payment_method,
+            payer_name: updated.payer_name,
+            sale_id: updated.sale_id,
+            vehicle_id: updated.vehicle_id,
+            notes: updated.notes,
+          })
+          .eq('id', id);
+      } catch (err) {
+        console.warn('Supabase updateRevenue error:', err);
+      }
+    }
+
+    current[idx] = updated;
+    setLocalItem('revenues', current);
+    return updated;
+  },
+
+  async deleteRevenue(id: string): Promise<boolean> {
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('revenues').delete().eq('id', id);
+      } catch (err) {
+        console.warn('Supabase deleteRevenue error:', err);
+      }
+    }
+    const current = getLocalItem<RevenueRecord[]>('revenues', []);
+    setLocalItem('revenues', current.filter((r) => r.id !== id));
     return true;
   },
 };

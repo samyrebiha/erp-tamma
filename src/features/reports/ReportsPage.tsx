@@ -1,14 +1,38 @@
 import React, { useEffect, useState } from 'react';
-import { BarChart3, Download, DollarSign, Car, Receipt, TrendingUp, AlertCircle } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import {
+  Download,
+  DollarSign,
+  Car,
+  TrendingUp,
+  TrendingDown,
+  AlertCircle,
+  Sparkles,
+  Wallet,
+  ArrowUpRight,
+} from 'lucide-react';
 import { api } from '../../lib/api';
-import { Vehicle, Sale } from '../../types';
+import {
+  Vehicle,
+  Sale,
+  RevenueRecord,
+  ShowroomExpense,
+  WorkerTransaction,
+  RentalContract,
+} from '../../types';
 import { formatCurrency, formatDate } from '../../lib/utils';
 import { Button } from '../../components/ui/Button';
 import { Card, StatCard } from '../../components/ui/Card';
+import { REVENUE_CATEGORIES } from '../revenues/RevenuesPage';
 
 export const ReportsPage: React.FC = () => {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
+  const [revenues, setRevenues] = useState<RevenueRecord[]>([]);
+  const [showroomExpenses, setShowroomExpenses] = useState<ShowroomExpense[]>([]);
+  const [workerTxs, setWorkerTxs] = useState<WorkerTransaction[]>([]);
+  const [rentals, setRentals] = useState<RentalContract[]>([]);
+  const [monthFilter, setMonthFilter] = useState<string>('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -18,9 +42,20 @@ export const ReportsPage: React.FC = () => {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [v, s] = await Promise.all([api.getVehicles(), api.getSales()]);
+      const [v, s, rev, sExp, wTxs, rData] = await Promise.all([
+        api.getVehicles(),
+        api.getSales(),
+        api.getRevenues(),
+        api.getShowroomExpenses(),
+        api.getWorkerTransactions(),
+        api.getRentals(),
+      ]);
       setVehicles(v);
       setSales(s);
+      setRevenues(rev);
+      setShowroomExpenses(sExp);
+      setWorkerTxs(wTxs);
+      setRentals(rData);
     } catch (err) {
       console.error(err);
     } finally {
@@ -28,21 +63,38 @@ export const ReportsPage: React.FC = () => {
     }
   };
 
-  // إحصائيات مالية
-  const soldVehicles = vehicles.filter((v) => v.status === 'sold');
+  const matchMonth = (dateStr?: string | null) => {
+    if (!monthFilter) return true;
+    return Boolean(dateStr && dateStr.startsWith(monthFilter));
+  };
+
+  const filteredSales = sales.filter((s) => matchMonth(s.sale_date));
+  const filteredRevenues = revenues.filter((r) => matchMonth(r.revenue_date));
+  const filteredShowroomExp = showroomExpenses.filter((e) => matchMonth(e.expense_date));
+  const filteredWorkerTxs = workerTxs.filter((t) => matchMonth(t.transaction_date));
+  const filteredRentals = rentals.filter(
+    (r) => r.status !== 'cancelled' && matchMonth(r.start_date)
+  );
+
   const availableVehicles = vehicles.filter((v) => v.status === 'available');
 
-  // حساب الهامش الأولي للسيارات المباعة التي تتوفر لها كافة القيم
-  const salesWithMargin = sales.map((sale) => {
+  // حساب الهامش الأولي للسيارات المباعة + الإيرادات الإضافية المربوطة بكل بيع
+  const salesWithMargin = filteredSales.map((sale) => {
     const v = vehicles.find((item) => item.id === sale.vehicle_id);
     const netSale = sale.sale_price - (sale.discount || 0);
+    const linkedExtraRev = revenues
+      .filter((r) => r.sale_id === sale.id)
+      .reduce((sum, r) => sum + r.amount, 0);
     const purchaseCost = (v?.purchase_price || 0) + (v?.extra_costs || 0);
-    const initialMargin = v?.purchase_price ? netSale - purchaseCost : null;
+    const initialMargin = v?.purchase_price
+      ? netSale + linkedExtraRev - purchaseCost
+      : null;
 
     return {
       sale,
       vehicle: v,
       netSale,
+      linkedExtraRev,
       purchasePrice: v?.purchase_price || null,
       extraCosts: v?.extra_costs || 0,
       totalCost: purchaseCost,
@@ -50,116 +102,200 @@ export const ReportsPage: React.FC = () => {
     };
   });
 
-  const totalSalesRevenue = sales.reduce(
+  // الإيرادات المستقلة/العشوائية غير المربوطة بعقد بيع (لتفادي الازدواجية في حساب الصافي)
+  const standaloneRevenues = filteredRevenues.filter((r) => !r.sale_id);
+  const totalAllMiscRevenues = filteredRevenues.reduce((sum, r) => sum + r.amount, 0);
+  const totalStandaloneRevenues = standaloneRevenues.reduce((sum, r) => sum + r.amount, 0);
+  const totalRentalsRevenue = filteredRentals.reduce((sum, r) => sum + r.total_amount, 0);
+
+  const totalSalesRevenue = filteredSales.reduce(
     (sum, s) => sum + (s.sale_price - (s.discount || 0)),
     0
   );
 
-  const totalInitialMargin = salesWithMargin.reduce((sum, item) => {
-    return sum + (item.initialMargin || 0);
-  }, 0);
+  const totalSalesMargins = salesWithMargin.reduce(
+    (sum, item) => sum + (item.initialMargin || 0),
+    0
+  );
+
+  // إجمالي الربح الإجمالي (هوامش المبيعات شاملة إيراداتها المربوطة + الإيرادات العشوائية المستقلة + عائدات الكراء)
+  const totalGrossEarnings = totalSalesMargins + totalStandaloneRevenues + totalRentalsRevenue;
+
+  // إجمالي المصاريف التشغيلية للمعرض + سلاك ومصاريف وعمولات العمال
+  const totalShowroomExpAmount = filteredShowroomExp.reduce((sum, e) => sum + e.amount, 0);
+  const totalWorkersPayoutAmount = filteredWorkerTxs.reduce((sum, t) => sum + t.amount, 0);
+  const totalOperatingOutflow = totalShowroomExpAmount + totalWorkersPayoutAmount;
+
+  // الصافي التشغيلي التقديري للمعرض
+  const estimatedNetProfit = totalGrossEarnings - totalOperatingOutflow;
 
   const totalCurrentStockValue = availableVehicles.reduce(
     (sum, v) => sum + (v.purchase_price || 0) + (v.extra_costs || 0),
     0
   );
 
-  // تصدير جدول المبيعات والهامش إلى CSV باللغة العربية مع BOM لدعم Excel
+  // تصدير شامل إلى CSV (المبيعات + الإيرادات المتنوعة)
   const exportToCSV = () => {
     const headers = [
+      'النوع',
       'رقم الوثيقة',
-      'تاريخ البيع',
-      'السيارة',
-      'المشتري',
-      'سعر البيع (د.ج)',
-      'سعر الشراء (د.ج)',
-      'المصاريف (د.ج)',
-      'الهامش الأولي (د.ج)',
+      'التاريخ',
+      'البيان / السيارة',
+      'الطرف / المشتري',
+      'المبلغ الصافي (د.ج)',
+      'التكلفة والمصاريف (د.ج)',
+      'الربح / العائد الصافي (د.ج)',
     ];
 
-    const rows = salesWithMargin.map((item) => [
+    const salesRows = salesWithMargin.map((item) => [
+      'بيع سيارة',
       item.sale.reference_number,
       item.sale.sale_date,
       item.vehicle ? `${item.vehicle.brand} ${item.vehicle.model}` : '—',
       item.sale.customer ? item.sale.customer.full_name : '—',
-      item.netSale,
-      item.purchasePrice || 0,
-      item.extraCosts,
+      item.netSale + item.linkedExtraRev,
+      item.totalCost,
       item.initialMargin !== null ? item.initialMargin : 'غير مكتمل',
+    ]);
+
+    const revRows = standaloneRevenues.map((r) => [
+      REVENUE_CATEGORIES[r.category]?.label || 'إيراد متنوع',
+      r.reference_number,
+      r.revenue_date,
+      r.title,
+      r.payer_name || '—',
+      r.amount,
+      0,
+      r.amount,
     ]);
 
     const csvContent =
       '\uFEFF' +
-      [headers.join(','), ...rows.map((row) => row.map((cell) => `"${cell}"`).join(','))].join('\n');
+      [
+        headers.join(','),
+        ...[...salesRows, ...revRows].map((row) =>
+          row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(',')
+        ),
+      ].join('\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `erp_tamma_sales_report_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute(
+      'download',
+      `hassouna_auto_financial_report_${new Date().toISOString().split('T')[0]}.csv`
+    );
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
   };
 
   if (loading) {
-    return <div className="p-8 text-center text-xs text-text-muted">جاري تحميل التقارير...</div>;
+    return <div className="p-8 text-center text-xs text-text-muted">جاري تحميل التقارير المالية...</div>;
   }
 
   return (
     <div className="space-y-6">
-      {/* شريط الإجراءات وتصدير CSV */}
-      <div className="bg-surface rounded-card border border-border p-4 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+      {/* شريط الإجراءات وتصفية الشهر وتصدير CSV */}
+      <div className="bg-surface rounded-card border border-border p-4 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         <div>
-          <h3 className="text-sm font-bold text-text-primary">التقارير وهوامش العمليات المالية</h3>
+          <h3 className="text-sm font-bold text-text-primary">
+            التقارير المالية الشاملة (المبيعات، الإيرادات، والمصاريف)
+          </h3>
           <p className="text-xs text-text-muted mt-0.5">
-            حسابات الهامش الأولي بالدينار الجزائري (د.ج) = سعر البيع - سعر الشراء - المصاريف المدخلة
+            مربوط تلقائياً بعقود المبيعات، تبويب الإيرادات المتنوعة، مصاريف المعرض، ومستحقات العمال
           </p>
         </div>
 
-        <Button
-          variant="secondary"
-          icon={<Download className="w-4 h-4" />}
-          onClick={exportToCSV}
-        >
-          تصدير التقرير إلى CSV (Excel)
-        </Button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-text-muted">الفترة:</span>
+            <input
+              type="month"
+              value={monthFilter}
+              onChange={(e) => setMonthFilter(e.target.value)}
+              aria-label="اختيار الشهر"
+              className="rounded-[8px] border border-border bg-page px-3 py-1.5 text-xs font-latin"
+            />
+            {monthFilter && (
+              <button
+                onClick={() => setMonthFilter('')}
+                className="text-xs text-primary font-semibold hover:underline"
+              >
+                كل الفترات
+              </button>
+            )}
+          </div>
+
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Download className="w-4 h-4" />}
+            onClick={exportToCSV}
+          >
+            تصدير التقرير الشامل CSV
+          </Button>
+        </div>
       </div>
 
-      {/* المؤشرات المالية */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      {/* المؤشرات المالية الرئيسية */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           title="إجمالي مداخيل المبيعات"
           value={formatCurrency(totalSalesRevenue)}
-          subtitle={`لإجمالي ${sales.length} عملية بيع موثقة`}
+          subtitle={`${filteredSales.length} سيارة مباعة • هامشها: ${formatCurrency(totalSalesMargins)}`}
           icon={<DollarSign className="w-5 h-5 text-primary" />}
         />
         <StatCard
-          title="إجمالي الهامش الأولي التقديري"
-          value={formatCurrency(totalInitialMargin)}
-          subtitle="قبل خصم المصاريف التشغيلية الثابتة والضرائب"
-          icon={<TrendingUp className="w-5 h-5 text-status-available" />}
+          title="الإيرادات المتنوعة والكراء"
+          value={formatCurrency(totalAllMiscRevenues + totalRentalsRevenue)}
+          subtitle={`عشوائية وعمولات: ${formatCurrency(totalAllMiscRevenues)}`}
+          icon={<Sparkles className="w-5 h-5 text-emerald-600" />}
         />
         <StatCard
-          title="قيمة المخزون الحالي غير المباع"
-          value={formatCurrency(totalCurrentStockValue)}
-          subtitle={`${availableVehicles.length} سيارة متاحة في المعرض`}
-          icon={<Car className="w-5 h-5 text-[#B45309]" />}
+          title="المصاريف التشغيلية والعمال"
+          value={formatCurrency(totalOperatingOutflow)}
+          subtitle={`معرض: ${formatCurrency(totalShowroomExpAmount)} • عمال: ${formatCurrency(totalWorkersPayoutAmount)}`}
+          icon={<TrendingDown className="w-5 h-5 text-rose-600" />}
+        />
+        <StatCard
+          title="الصافي التشغيلي التقديري"
+          value={formatCurrency(estimatedNetProfit)}
+          subtitle={`قيمة المخزون المتاح: ${formatCurrency(totalCurrentStockValue)}`}
+          icon={<Wallet className="w-5 h-5 text-status-available" />}
         />
       </div>
 
-      {/* تنويه الهامش الأولي */}
-      <div className="p-3 bg-amber-50 border border-amber-200 rounded-[8px] flex items-start gap-2.5 text-xs text-amber-900">
-        <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-        <p>
-          <strong>ملاحظة محاسبية:</strong> يُقصد بـ «الهامش الأولي» الفرق المباشر بين سعر بيع السيارة وتكلفة شرائها مع مصاريف تجهيزها المباشرة المسجلة. لا يمثل هذا الرقم الربح الصافي النهائي للمعرض، حيث لم تُحسم منه تكاليف الإيجار، الرواتب، الفواتير أو الالتزامات الجبائية.
-        </p>
+      {/* شريط معادلة الربح التوضيحية */}
+      <div className="p-3.5 bg-emerald-50/70 border border-emerald-200 rounded-[8px] flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-950">
+        <div className="flex items-center gap-2">
+          <TrendingUp className="w-4 h-4 text-emerald-700 shrink-0" />
+          <span>
+            <strong>ملخص العائدات الصافية:</strong> هامش المبيعات ({formatCurrency(totalSalesMargins)}) +
+            الإيرادات المستقلة والكراء ({formatCurrency(totalStandaloneRevenues + totalRentalsRevenue)}) -
+            مصاريف المعرض والعمال ({formatCurrency(totalOperatingOutflow)}) ={' '}
+            <strong className="font-latin text-sm">{formatCurrency(estimatedNetProfit)}</strong>
+          </span>
+        </div>
+        <Link
+          to="/revenues"
+          className="inline-flex items-center gap-1 font-bold text-emerald-800 hover:underline"
+        >
+          <span>إدارة الإيرادات</span>
+          <ArrowUpRight className="w-3.5 h-3.5" />
+        </Link>
       </div>
 
-      {/* جدول تفاصيل الهوامش لكل سيارة مباعة */}
-      <Card title="سجل هوامش السيارات المباعة" subtitle="تفصيل كل عملية بيع وتكلفتها المقابلة">
+      {/* 1. جدول هوامش المبيعات والإيرادات المربوطة بها */}
+      <Card
+        title="أولاً: سجل هوامش السيارات المباعة والإيرادات المرتبطة بها"
+        subtitle="تفصيل كل عملية بيع، تكلفتها، وأي إيراد إضافي مربوط بنفس العقد"
+      >
         {salesWithMargin.length === 0 ? (
-          <p className="text-xs text-text-muted text-center py-6">لا توجد عمليات بيع مسجلة لاحتساب الهوامش</p>
+          <p className="text-xs text-text-muted text-center py-6">
+            لا توجد عمليات بيع مسجلة في هذه الفترة
+          </p>
         ) : (
           <div className="overflow-x-auto -mx-5">
             <table className="w-full text-right text-xs">
@@ -168,10 +304,10 @@ export const ReportsPage: React.FC = () => {
                   <th className="px-4 py-3">رقم الوثيقة</th>
                   <th className="px-4 py-3">السيارة المباعة</th>
                   <th className="px-4 py-3">المشتري</th>
-                  <th className="px-4 py-3">سعر البيع الصافي (د.ج)</th>
-                  <th className="px-4 py-3">سعر الشراء (د.ج)</th>
-                  <th className="px-4 py-3">المصاريف (د.ج)</th>
-                  <th className="px-4 py-3">الهامش الأولي (د.ج)</th>
+                  <th className="px-4 py-3">سعر البيع الصافي</th>
+                  <th className="px-4 py-3">إيراد إضافي مرتبط</th>
+                  <th className="px-4 py-3">إجمالي التكلفة والمصاريف</th>
+                  <th className="px-4 py-3">الهامش الكلي (د.ج)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-divider">
@@ -189,11 +325,11 @@ export const ReportsPage: React.FC = () => {
                     <td className="px-4 py-3 font-latin font-bold text-slate-900">
                       {formatCurrency(item.netSale)}
                     </td>
-                    <td className="px-4 py-3 font-latin text-text-secondary">
-                      {formatCurrency(item.purchasePrice)}
+                    <td className="px-4 py-3 font-latin font-bold text-indigo-700">
+                      {item.linkedExtraRev > 0 ? `+ ${formatCurrency(item.linkedExtraRev)}` : '—'}
                     </td>
                     <td className="px-4 py-3 font-latin text-text-secondary">
-                      {formatCurrency(item.extraCosts)}
+                      {item.purchasePrice ? formatCurrency(item.totalCost) : '—'}
                     </td>
                     <td className="px-4 py-3 font-latin font-bold">
                       {item.initialMargin !== null ? (
@@ -207,7 +343,7 @@ export const ReportsPage: React.FC = () => {
                           {formatCurrency(item.initialMargin)}
                         </span>
                       ) : (
-                        <span className="text-text-muted">بيانات ناقصة</span>
+                        <span className="text-text-muted">بيانات شراء ناقصة</span>
                       )}
                     </td>
                   </tr>
@@ -217,7 +353,66 @@ export const ReportsPage: React.FC = () => {
           </div>
         )}
       </Card>
+
+      {/* 2. جدول الإيرادات العشوائية والمتنوعة المسجلة */}
+      <Card
+        title="ثانياً: سجل الإيرادات المتنوعة والعشوائية"
+        subtitle="المداخيل الحرة، عمولات الوساطة، وأتعاب الخدمات المسجلة في قسم الإيرادات"
+      >
+        {filteredRevenues.length === 0 ? (
+          <div className="text-center py-6 space-y-2">
+            <p className="text-xs text-text-muted">لا توجد إيرادات إضافية أو عشوائية مسجلة بعد.</p>
+            <Link to="/revenues" className="inline-block text-xs font-bold text-primary hover:underline">
+              + تسجيل إيراد جديد من قسم الإيرادات
+            </Link>
+          </div>
+        ) : (
+          <div className="overflow-x-auto -mx-5">
+            <table className="w-full text-right text-xs">
+              <thead className="bg-page border-b border-border text-text-secondary font-semibold">
+                <tr>
+                  <th className="px-4 py-3">المرجع</th>
+                  <th className="px-4 py-3">التاريخ</th>
+                  <th className="px-4 py-3">التصنيف</th>
+                  <th className="px-4 py-3">البيان</th>
+                  <th className="px-4 py-3">مرتبط بعقد بيع</th>
+                  <th className="px-4 py-3">المبلغ (د.ج)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-divider">
+                {filteredRevenues.map((r) => (
+                  <tr key={r.id} className="hover:bg-page/50">
+                    <td className="px-4 py-3 font-mono font-latin font-bold text-primary">
+                      {r.reference_number}
+                    </td>
+                    <td className="px-4 py-3 font-latin text-text-secondary">
+                      {formatDate(r.revenue_date)}
+                    </td>
+                    <td className="px-4 py-3 font-semibold">
+                      {REVENUE_CATEGORIES[r.category]?.label || 'إيراد متنوع'}
+                    </td>
+                    <td className="px-4 py-3 font-bold text-text-primary">{r.title}</td>
+                    <td className="px-4 py-3 font-latin text-indigo-700 font-semibold">
+                      {r.sale ? r.sale.reference_number : 'مستقل / عام'}
+                    </td>
+                    <td className="px-4 py-3 font-latin font-extrabold text-emerald-700">
+                      + {formatCurrency(r.amount)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      {/* تنويه محاسبي */}
+      <div className="p-3 bg-amber-50 border border-amber-200 rounded-[8px] flex items-start gap-2.5 text-xs text-amber-900">
+        <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+        <p>
+          <strong>ملاحظة:</strong> الإيرادات المربوطة مباشرة بعقد بيع تُضاف تلقائياً إلى هامش ذلك العقد في الجدول الأول دون تكرار احتسابها مرتين في الصافي التشغيلي للمعرض.
+        </p>
+      </div>
     </div>
   );
 };
-

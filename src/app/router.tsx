@@ -23,6 +23,7 @@ import { DebtorStatementPrint } from '../features/debtors/DebtorStatementPrint';
 import { ShowroomExpensesPage } from '../features/showroom-expenses/ShowroomExpensesPage';
 import { WorkersPage } from '../features/workers/WorkersPage';
 import { WorkerStatementPrint } from '../features/workers/WorkerStatementPrint';
+import { RevenuesPage } from '../features/revenues/RevenuesPage';
 
 export const router = createBrowserRouter([
   // الصفحات داخل التخطيط العام (مع القائمة والشريط العلوي)
@@ -45,6 +46,10 @@ export const router = createBrowserRouter([
       {
         path: 'sales',
         element: <SalesPage />,
+      },
+      {
+        path: 'revenues',
+        element: <RevenuesPage />,
       },
       {
         path: 'rentals',

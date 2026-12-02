@@ -13,9 +13,10 @@ import {
   Car,
   User,
   Trash2,
+  TrendingUp,
 } from 'lucide-react';
 import { api } from '../../lib/api';
-import { Sale, Vehicle, Customer, PaymentMethod, PaymentStatus } from '../../types';
+import { Sale, Vehicle, Customer, PaymentMethod, PaymentStatus, RevenueRecord } from '../../types';
 import { formatCurrency, formatDate } from '../../lib/utils';
 import {
   PAYMENT_METHOD_LABELS,
@@ -34,6 +35,7 @@ export const SalesPage: React.FC = () => {
   const [sales, setSales] = useState<Sale[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [revenues, setRevenues] = useState<RevenueRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
   // نافذة البيع
@@ -77,14 +79,16 @@ export const SalesPage: React.FC = () => {
   const loadAll = async () => {
     try {
       setLoading(true);
-      const [salesData, vehiclesData, customersData] = await Promise.all([
+      const [salesData, vehiclesData, customersData, revenuesData] = await Promise.all([
         api.getSales(),
         api.getVehicles(),
         api.getCustomers(),
+        api.getRevenues(),
       ]);
       setSales(salesData);
       setVehicles(vehiclesData);
       setCustomers(customersData);
+      setRevenues(revenuesData);
     } catch (err) {
       console.error('Error fetching sales data:', err);
     } finally {
@@ -201,25 +205,37 @@ export const SalesPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* شريط الإجراءات والترويسة */}
-      <div className="bg-surface rounded-card border border-border p-4 shadow-xs flex items-center justify-between">
+      {/* شريط الإجراءات والترويسة مع ربط مباشر بالإيرادات */}
+      <div className="bg-surface rounded-card border border-border p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-bold text-text-primary">سجل عمليات البيع والتسليم</h3>
           <p className="text-xs text-text-muted mt-0.5">
-            توثيق تسليم السيارات للمشترين وإصدار وثائق التسليم الرسمية A4
+            توثيق تسليم السيارات للمشترين وإصدار وثائق التسليم الرسمية A4 (مربوط بقسم الإيرادات والتقارير)
           </p>
         </div>
 
-        <Button
-          variant="primary"
-          icon={<Plus className="w-4 h-4" />}
-          onClick={() => {
-            setErrorMsg(null);
-            setIsModalOpen(true);
-          }}
-        >
-          تسجيل عملية بيع / إخراج
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to="/revenues">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<TrendingUp className="w-4 h-4 text-emerald-600" />}
+            >
+              الإيرادات المتنوعة ({formatCurrency(revenues.reduce((s, r) => s + r.amount, 0))})
+            </Button>
+          </Link>
+
+          <Button
+            variant="primary"
+            icon={<Plus className="w-4 h-4" />}
+            onClick={() => {
+              setErrorMsg(null);
+              setIsModalOpen(true);
+            }}
+          >
+            تسجيل عملية بيع / إخراج
+          </Button>
+        </div>
       </div>
 
       {/* جدول المبيعات */}
@@ -251,25 +267,12 @@ export const SalesPage: React.FC = () => {
               <tbody className="divide-y divide-divider">
                 {sales.map((sale) => {
                   const netPrice = sale.sale_price - (sale.discount || 0);
+                  const linkedExtraRev = revenues
+                    .filter((r) => r.sale_id === sale.id)
+                    .reduce((sum, r) => sum + r.amount, 0);
                   const vin = sale.vehicle?.identifiers?.find((i) => i.identifier_type === 'vin')?.identifier_value;
 
-                  const handleConfirmDeleteSale = async () => {
-    if (!saleToDelete) return;
-    try {
-      setIsDeleting(true);
-      setDeleteError(null);
-      await api.deleteSale(saleToDelete.id);
-      setIsDeleteModalOpen(false);
-      setSaleToDelete(null);
-      await loadAll();
-    } catch (err: any) {
-      setDeleteError(err.message || 'تعذر حذف أو إلغاء عملية البيع');
-    } finally {
-      setIsDeleting(false);
-    }
-  };
-
-  return (
+                  return (
                     <tr key={sale.id} className="hover:bg-page/50 transition-colors">
                       {/* رقم الوثيقة */}
                       <td className="px-4 py-3 font-latin font-bold text-primary text-xs">
@@ -317,6 +320,11 @@ export const SalesPage: React.FC = () => {
                             (تخفيض: {formatCurrency(sale.discount)})
                           </div>
                         )}
+                        {linkedExtraRev > 0 && (
+                          <div className="text-[10px] text-emerald-700 font-bold mt-0.5">
+                            + {formatCurrency(linkedExtraRev)} إيراد إضافي
+                          </div>
+                        )}
                       </td>
 
                       {/* الدفع */}
@@ -334,6 +342,14 @@ export const SalesPage: React.FC = () => {
                       {/* الإجراءات: طباعة الوثيقة وحذف/إلغاء البيع */}
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-center gap-2">
+                          <Link
+                            to={`/revenues?saleId=${sale.id}`}
+                            className="px-2 py-1 rounded-[6px] border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-[11px] transition-colors"
+                            title="إضافة إيراد إضافي مرتبط بعملية البيع هذه"
+                          >
+                            + إيراد
+                          </Link>
+
                           <Link to={`/sales/${sale.id}/delivery-document`}>
                             <Button
                               size="sm"

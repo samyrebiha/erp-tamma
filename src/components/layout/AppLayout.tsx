@@ -36,6 +36,12 @@ export const AppLayout: React.FC = () => {
         subtitle: 'تسجيل عمليات البيع، ربط المشتري، وإصدار وثائق التسليم الرسمية A4',
       };
     }
+    if (path.startsWith('/revenues')) {
+      return {
+        title: 'الإيرادات والمداخيل المتنوعة',
+        subtitle: 'تسجيل الإيرادات العشوائية، عمولات الوساطة، وربطها بالمبيعات والتقارير المالية',
+      };
+    }
     if (path.startsWith('/debtors')) {
       return {
         title: 'دفتر المديونين (لكريدي)',

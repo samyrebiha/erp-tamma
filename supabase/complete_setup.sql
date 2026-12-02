@@ -735,6 +735,40 @@ CREATE POLICY "worker_tx_insert" ON public.worker_transactions FOR INSERT WITH C
 CREATE POLICY "worker_tx_update" ON public.worker_transactions FOR UPDATE USING (id IS NOT NULL) WITH CHECK (id IS NOT NULL);
 CREATE POLICY "worker_tx_delete" ON public.worker_transactions FOR DELETE USING (id IS NOT NULL);
 
+-- جدول الإيرادات والمداخيل المتنوعة والعشوائية (revenues)
+CREATE TABLE IF NOT EXISTS public.revenues (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    reference_number TEXT NOT NULL UNIQUE,
+    category TEXT NOT NULL DEFAULT 'random_misc',
+    title TEXT NOT NULL,
+    amount NUMERIC(14,2) NOT NULL CHECK (amount >= 0),
+    revenue_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    payment_method TEXT NOT NULL DEFAULT 'cash',
+    payer_name TEXT,
+    sale_id UUID REFERENCES public.sales(id) ON DELETE SET NULL,
+    vehicle_id UUID REFERENCES public.vehicles(id) ON DELETE SET NULL,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_revenues_sale_id ON public.revenues (sale_id);
+CREATE INDEX IF NOT EXISTS idx_revenues_vehicle_id ON public.revenues (vehicle_id);
+ALTER TABLE public.revenues ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+    DROP POLICY IF EXISTS "revenues_select" ON public.revenues;
+    DROP POLICY IF EXISTS "revenues_insert" ON public.revenues;
+    DROP POLICY IF EXISTS "revenues_update" ON public.revenues;
+    DROP POLICY IF EXISTS "revenues_delete" ON public.revenues;
+EXCEPTION WHEN OTHERS THEN NULL;
+END $$;
+
+CREATE POLICY "revenues_select" ON public.revenues FOR SELECT USING (title IS NOT NULL);
+CREATE POLICY "revenues_insert" ON public.revenues FOR INSERT WITH CHECK (title IS NOT NULL AND amount >= 0);
+CREATE POLICY "revenues_update" ON public.revenues FOR UPDATE USING (id IS NOT NULL) WITH CHECK (id IS NOT NULL);
+CREATE POLICY "revenues_delete" ON public.revenues FOR DELETE USING (id IS NOT NULL);
+
 -- 2. عرض مساعد لجدول السيارات آمن ومحمي security_invoker = true
 DROP VIEW IF EXISTS public.cars CASCADE;
 CREATE VIEW public.cars WITH (security_invoker = true) AS

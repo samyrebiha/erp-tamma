@@ -367,3 +367,32 @@ export interface WorkerTransaction {
   worker?: Worker | null;
 }
 
+// ----------------------------------------------------
+// الإيرادات والمداخيل المتنوعة والعشوائية (Revenues)
+// ----------------------------------------------------
+export type RevenueCategory =
+  | 'random_misc'
+  | 'brokerage_commission'
+  | 'sale_extra'
+  | 'documents_service'
+  | 'inspection_service'
+  | 'accessories_parts';
+
+export interface RevenueRecord {
+  id: string;
+  reference_number: string;
+  category: RevenueCategory;
+  title: string;
+  amount: number;
+  revenue_date: string;
+  payment_method: PaymentMethod;
+  payer_name?: string | null;
+  sale_id?: string | null;
+  vehicle_id?: string | null;
+  notes?: string | null;
+  created_at: string;
+
+  sale?: Sale | null;
+  vehicle?: Vehicle | null;
+}
+
