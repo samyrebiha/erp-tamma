@@ -216,3 +216,4 @@ export const WorkerStatementPrint: React.FC = () => {
     </div>
   );
 };
+

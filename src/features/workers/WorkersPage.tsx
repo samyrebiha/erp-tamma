@@ -1096,3 +1096,4 @@ export const WorkersPage: React.FC = () => {
     </div>
   );
 };
+
