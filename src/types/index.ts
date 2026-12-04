@@ -396,3 +396,69 @@ export interface RevenueRecord {
   vehicle?: Vehicle | null;
 }
 
+// ----------------------------------------------------
+// المتجر الإلكتروني والتخصيص وطلبات الزبائن (Online Store)
+// ----------------------------------------------------
+export type StoreThemePreset =
+  | 'royal_blue'
+  | 'emerald_pro'
+  | 'luxury_gold'
+  | 'sport_red'
+  | 'classic_navy';
+
+export type StorePriceDisplayMode = 'millions' | 'dzd' | 'both' | 'hidden';
+
+export interface OnlineStoreConfig {
+  id: string;
+  is_active: boolean;
+  store_name: string;
+  tagline: string;
+  hero_title: string;
+  hero_subtitle: string;
+  theme_preset: StoreThemePreset;
+  dark_mode: boolean;
+  price_display: StorePriceDisplayMode;
+  show_sold_vehicles: boolean;
+  show_reserved_vehicles: boolean;
+  show_trade_in_form: boolean;
+  show_services_section: boolean;
+  whatsapp_number: string;
+  phone: string;
+  address: string;
+  working_hours: string;
+  facebook_url: string;
+  instagram_url: string;
+  tiktok_url: string;
+  maps_url: string;
+  about_text: string;
+  announcement_banner: string;
+  hidden_vehicle_ids: string[];
+  featured_vehicle_ids: string[];
+  // البطاقة الإعلانية المنبثقة للعروض (اختيارية)
+  promo_popup_enabled: boolean;
+  promo_popup_badge: string;
+  promo_popup_title: string;
+  promo_popup_description: string;
+  promo_popup_image_url: string;
+  promo_popup_button_text: string;
+  promo_popup_button_action: 'whatsapp' | 'catalog' | 'trade_in' | 'custom_link';
+  promo_popup_custom_url: string;
+  promo_popup_delay_seconds: number;
+  updated_at: string;
+}
+
+export type StoreInquiryType = 'vehicle_inquiry' | 'booking' | 'trade_in' | 'general';
+
+export interface StoreInquiry {
+  id: string;
+  inquiry_type: StoreInquiryType;
+  customer_name: string;
+  customer_phone: string;
+  vehicle_id?: string | null;
+  vehicle_title?: string | null;
+  trade_in_car_info?: string | null;
+  message: string;
+  status: 'new' | 'contacted' | 'closed';
+  created_at: string;
+}
+

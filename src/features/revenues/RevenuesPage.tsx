@@ -941,3 +941,4 @@ export const RevenuesPage: React.FC = () => {
     </div>
   );
 };
+

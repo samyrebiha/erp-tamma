@@ -102,6 +102,12 @@ export const AppLayout: React.FC = () => {
         subtitle: 'تقييم المخزون وهوامش المبيعات بالدينار الجزائري (د.ج)',
       };
     }
+    if (path.startsWith('/online-store')) {
+      return {
+        title: 'المتجر الإلكتروني للمعرض',
+        subtitle: 'تخصيص تصميم متجرك الإلكتروني، مزامنة السيارات تلقائياً، ومتابعة طلبات الزبائن',
+      };
+    }
     if (path.startsWith('/settings')) {
       return {
         title: 'إعدادات معرض حسونة للسيارات',

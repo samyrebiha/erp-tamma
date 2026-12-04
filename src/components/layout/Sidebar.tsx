@@ -20,6 +20,7 @@ import {
   Zap,
   UserCheck,
   TrendingUp,
+  Store,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
@@ -49,6 +50,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { to: '/customers', label: 'إدارة العملاء', icon: Users },
     { to: '/suppliers', label: 'إدارة الموردين', icon: Truck },
     { to: '/reports', label: 'التقارير والمؤشرات', icon: BarChart3 },
+    { to: '/online-store', label: 'المتجر الإلكتروني', icon: Store },
     { to: '/settings', label: 'إعدادات المعرض', icon: Settings },
   ];
 

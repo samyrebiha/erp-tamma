@@ -9,7 +9,11 @@ interface ProvidersProps {
 const ProtectedShowroomContent: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isUnlocked } = useShowroomAuth();
 
-  if (!isUnlocked) {
+  // السماح بفتح رابط المتجر الإلكتروني العام (/store) للزبائن بدون كلمة سر الإدارة
+  const isPublicStoreRoute =
+    typeof window !== 'undefined' && window.location.pathname.startsWith('/store');
+
+  if (!isUnlocked && !isPublicStoreRoute) {
     return <GlassShowroomGate />;
   }
 

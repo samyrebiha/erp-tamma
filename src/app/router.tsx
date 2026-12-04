@@ -24,6 +24,8 @@ import { ShowroomExpensesPage } from '../features/showroom-expenses/ShowroomExpe
 import { WorkersPage } from '../features/workers/WorkersPage';
 import { WorkerStatementPrint } from '../features/workers/WorkerStatementPrint';
 import { RevenuesPage } from '../features/revenues/RevenuesPage';
+import { OnlineStoreManagerPage } from '../features/online-store/OnlineStoreManagerPage';
+import { PublicStorefrontPage } from '../features/online-store/PublicStorefrontPage';
 
 export const router = createBrowserRouter([
   // الصفحات داخل التخطيط العام (مع القائمة والشريط العلوي)
@@ -95,6 +97,10 @@ export const router = createBrowserRouter([
         path: 'settings',
         element: <SettingsPage />,
       },
+      {
+        path: 'online-store',
+        element: <OnlineStoreManagerPage />,
+      },
     ],
   },
   // صفحات الطباعة المستقلة A4 (بدون الشريط الجانبي لتكون نظيفة تماماً)
@@ -125,6 +131,11 @@ export const router = createBrowserRouter([
   {
     path: 'workers/:id/print',
     element: <WorkerStatementPrint />,
+  },
+  // واجهة المتجر الإلكتروني العام للزبائن (بدون الشريط الجانبي وبدون كلمة سر الإدارة)
+  {
+    path: 'store',
+    element: <PublicStorefrontPage />,
   },
   // إعادة التوجيه الافتراضية
   {

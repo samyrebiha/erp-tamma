@@ -116,3 +116,81 @@ body {
 .animate-shake {
   animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
 }
+
+/* ====================================================================
+   تأثيرات المتجر الإلكتروني الفاخرة (Storefront Animations & Sold FX)
+   ==================================================================== */
+html {
+  scroll-behavior: smooth;
+}
+
+@keyframes shimmer-sweep {
+  0% {
+    transform: translateX(140%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(-240%) skewX(-20deg);
+  }
+}
+
+.store-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.35),
+    transparent
+  );
+  animation: shimmer-sweep 3.2s infinite ease-in-out;
+  pointer-events: none;
+}
+
+@keyframes float-slow {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-14px) scale(1.04);
+  }
+}
+
+.animate-float-slow {
+  animation: float-slow 7s ease-in-out infinite;
+}
+
+@keyframes sold-stamp-in {
+  0% {
+    opacity: 0;
+    transform: rotate(-14deg) scale(1.35);
+  }
+  70% {
+    opacity: 1;
+    transform: rotate(-12deg) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-12deg) scale(1);
+  }
+}
+
+.animate-sold-stamp {
+  animation: sold-stamp-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes modal-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.95) translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-modal-pop {
+  animation: modal-pop 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

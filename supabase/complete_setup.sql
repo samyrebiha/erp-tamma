@@ -769,6 +769,83 @@ CREATE POLICY "revenues_insert" ON public.revenues FOR INSERT WITH CHECK (title 
 CREATE POLICY "revenues_update" ON public.revenues FOR UPDATE USING (id IS NOT NULL) WITH CHECK (id IS NOT NULL);
 CREATE POLICY "revenues_delete" ON public.revenues FOR DELETE USING (id IS NOT NULL);
 
+-- إعدادات المتجر الإلكتروني وطلبات الزبائن (online_store_settings & store_inquiries)
+CREATE TABLE IF NOT EXISTS public.online_store_settings (
+    id UUID PRIMARY KEY DEFAULT '00000000-0000-0000-0000-000000000002',
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    store_name TEXT NOT NULL DEFAULT 'معرض حسونة أوتو',
+    tagline TEXT,
+    hero_title TEXT,
+    hero_subtitle TEXT,
+    theme_preset TEXT NOT NULL DEFAULT 'luxury_gold',
+    dark_mode BOOLEAN NOT NULL DEFAULT FALSE,
+    price_display TEXT NOT NULL DEFAULT 'both',
+    show_sold_vehicles BOOLEAN NOT NULL DEFAULT TRUE,
+    show_reserved_vehicles BOOLEAN NOT NULL DEFAULT TRUE,
+    show_trade_in_form BOOLEAN NOT NULL DEFAULT TRUE,
+    show_services_section BOOLEAN NOT NULL DEFAULT TRUE,
+    whatsapp_number TEXT,
+    phone TEXT,
+    address TEXT,
+    working_hours TEXT,
+    facebook_url TEXT,
+    instagram_url TEXT,
+    tiktok_url TEXT,
+    maps_url TEXT,
+    about_text TEXT,
+    announcement_banner TEXT,
+    hidden_vehicle_ids TEXT[] NOT NULL DEFAULT '{}'::text[],
+    featured_vehicle_ids TEXT[] NOT NULL DEFAULT '{}'::text[],
+    promo_popup_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    promo_popup_badge TEXT,
+    promo_popup_title TEXT,
+    promo_popup_description TEXT,
+    promo_popup_image_url TEXT,
+    promo_popup_button_text TEXT,
+    promo_popup_button_action TEXT DEFAULT 'whatsapp',
+    promo_popup_custom_url TEXT,
+    promo_popup_delay_seconds INTEGER DEFAULT 1,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.store_inquiries (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    inquiry_type TEXT NOT NULL DEFAULT 'vehicle_inquiry',
+    customer_name TEXT NOT NULL,
+    customer_phone TEXT NOT NULL,
+    vehicle_id UUID REFERENCES public.vehicles(id) ON DELETE SET NULL,
+    vehicle_title TEXT,
+    trade_in_car_info TEXT,
+    message TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'contacted', 'closed')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_store_inquiries_vehicle_id ON public.store_inquiries (vehicle_id);
+ALTER TABLE public.online_store_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.store_inquiries ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+    DROP POLICY IF EXISTS "store_cfg_select" ON public.online_store_settings;
+    DROP POLICY IF EXISTS "store_cfg_insert" ON public.online_store_settings;
+    DROP POLICY IF EXISTS "store_cfg_update" ON public.online_store_settings;
+    DROP POLICY IF EXISTS "store_inq_select" ON public.store_inquiries;
+    DROP POLICY IF EXISTS "store_inq_insert" ON public.store_inquiries;
+    DROP POLICY IF EXISTS "store_inq_update" ON public.store_inquiries;
+    DROP POLICY IF EXISTS "store_inq_delete" ON public.store_inquiries;
+EXCEPTION WHEN OTHERS THEN NULL;
+END $$;
+
+CREATE POLICY "store_cfg_select" ON public.online_store_settings FOR SELECT USING (store_name IS NOT NULL);
+CREATE POLICY "store_cfg_insert" ON public.online_store_settings FOR INSERT WITH CHECK (store_name IS NOT NULL);
+CREATE POLICY "store_cfg_update" ON public.online_store_settings FOR UPDATE USING (id IS NOT NULL) WITH CHECK (id IS NOT NULL);
+
+CREATE POLICY "store_inq_select" ON public.store_inquiries FOR SELECT USING (customer_name IS NOT NULL);
+CREATE POLICY "store_inq_insert" ON public.store_inquiries FOR INSERT WITH CHECK (customer_name IS NOT NULL AND customer_phone IS NOT NULL);
+CREATE POLICY "store_inq_update" ON public.store_inquiries FOR UPDATE USING (id IS NOT NULL) WITH CHECK (id IS NOT NULL);
+CREATE POLICY "store_inq_delete" ON public.store_inquiries FOR DELETE USING (id IS NOT NULL);
+
 -- 2. عرض مساعد لجدول السيارات آمن ومحمي security_invoker = true
 DROP VIEW IF EXISTS public.cars CASCADE;
 CREATE VIEW public.cars WITH (security_invoker = true) AS

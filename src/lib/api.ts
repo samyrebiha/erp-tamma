@@ -21,6 +21,8 @@ import {
   Worker,
   WorkerTransaction,
   RevenueRecord,
+  OnlineStoreConfig,
+  StoreInquiry,
 } from '../types';
 import { generateReferenceNumber } from './utils';
 
@@ -2204,6 +2206,175 @@ export const api = {
     }
     const current = getLocalItem<RevenueRecord[]>('revenues', []);
     setLocalItem('revenues', current.filter((r) => r.id !== id));
+    return true;
+  },
+
+  // --------------------------------------------------
+  // 15. إعدادات المتجر الإلكتروني وطلبات الزبائن (Online Store)
+  // --------------------------------------------------
+  async getStoreConfig(): Promise<OnlineStoreConfig> {
+    const defaultConfig: OnlineStoreConfig = {
+      id: '00000000-0000-0000-0000-000000000002',
+      is_active: true,
+      store_name: 'معرض حسونة أوتو',
+      tagline: 'سيارتك القادمة تبدأ من هنا',
+      hero_title: 'اكتشف أفضل السيارات الجديدة والمستعملة في الوادي',
+      hero_subtitle:
+        'بيع، شراء، كراء (تأجير)، وتبادل السيارات مع ضمان الفحص الكامل وشفافية الأسعار — كل سيارة متوفرة في المعرض تظهر هنا تلقائياً.',
+      theme_preset: 'luxury_gold',
+      dark_mode: false,
+      price_display: 'both',
+      show_sold_vehicles: true,
+      show_reserved_vehicles: true,
+      show_trade_in_form: true,
+      show_services_section: true,
+      whatsapp_number: '0662309669',
+      phone: '0662309669',
+      address: 'أميه ونسة – الوادي، طريق تقرت',
+      working_hours: 'يومياً من 08:30 صباحاً حتى 19:00 مساءً (عدا الجمعة صباحاً)',
+      facebook_url: '',
+      instagram_url: '',
+      tiktok_url: '',
+      maps_url: '',
+      about_text:
+        'معرض حسونة أوتو وجهتكم الموثوقة لبيع وشراء وكراء وتبادل السيارات الجديدة والمستعملة بولاية الوادي، بخبرة ميدانية ومعاينة دقيقة لكل مركبة.',
+      announcement_banner: '🔥 وصول تشكيلة جديدة من السيارات النظيفة — إمكانية التبادل (Échange) متاحة!',
+      hidden_vehicle_ids: [],
+      featured_vehicle_ids: [],
+      promo_popup_enabled: false,
+      promo_popup_badge: '🔥 عرض خاص ومحدود',
+      promo_popup_title: 'تشكيلة جديدة وعروض حصرية في معرض حسونة أوتو!',
+      promo_popup_description:
+        'استفد من فحص مجاني وإمكانية استبدال سيارتك الحالية (Échange) بأفضل تقييم في ولاية الوادي. تواصل معنا الآن!',
+      promo_popup_image_url: '',
+      promo_popup_button_text: 'استفسر عن العرض عبر واتساب',
+      promo_popup_button_action: 'whatsapp',
+      promo_popup_custom_url: '',
+      promo_popup_delay_seconds: 1,
+      updated_at: new Date().toISOString(),
+    };
+
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabase
+          .from('online_store_settings')
+          .select('*')
+          .limit(1)
+          .maybeSingle();
+        if (!error && data) {
+          const merged: OnlineStoreConfig = {
+            ...defaultConfig,
+            ...data,
+            hidden_vehicle_ids: Array.isArray((data as any).hidden_vehicle_ids)
+              ? (data as any).hidden_vehicle_ids
+              : [],
+            featured_vehicle_ids: Array.isArray((data as any).featured_vehicle_ids)
+              ? (data as any).featured_vehicle_ids
+              : [],
+          };
+          setLocalItem('online_store_config', merged);
+          return merged;
+        }
+      } catch (err) {
+        console.warn('Supabase getStoreConfig fallback:', err);
+      }
+    }
+
+    const saved = getLocalItem<Partial<OnlineStoreConfig> | null>('online_store_config', null);
+    return saved ? { ...defaultConfig, ...saved } : defaultConfig;
+  },
+
+  async updateStoreConfig(updates: Partial<OnlineStoreConfig>): Promise<OnlineStoreConfig> {
+    const current = await this.getStoreConfig();
+    const updated: OnlineStoreConfig = {
+      ...current,
+      ...updates,
+      updated_at: new Date().toISOString(),
+    };
+
+    setLocalItem('online_store_config', updated);
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('online_store_settings').upsert([updated], { onConflict: 'id' });
+      } catch (err) {
+        console.warn('Supabase updateStoreConfig fallback:', err);
+      }
+    }
+
+    return updated;
+  },
+
+  async getStoreInquiries(): Promise<StoreInquiry[]> {
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabase
+          .from('store_inquiries')
+          .select('*')
+          .order('created_at', { ascending: false });
+        if (!error && data) {
+          setLocalItem('store_inquiries', data);
+          return data as StoreInquiry[];
+        }
+      } catch (err) {
+        console.warn('Supabase getStoreInquiries fallback:', err);
+      }
+    }
+    return getLocalItem<StoreInquiry[]>('store_inquiries', []);
+  },
+
+  async createStoreInquiry(
+    data: Omit<StoreInquiry, 'id' | 'status' | 'created_at'>
+  ): Promise<StoreInquiry> {
+    const newInquiry: StoreInquiry = {
+      ...data,
+      id: crypto.randomUUID(),
+      status: 'new',
+      created_at: new Date().toISOString(),
+    };
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('store_inquiries').insert([newInquiry]);
+      } catch (err) {
+        console.warn('Supabase createStoreInquiry fallback:', err);
+      }
+    }
+
+    const current = getLocalItem<StoreInquiry[]>('store_inquiries', []);
+    setLocalItem('store_inquiries', [newInquiry, ...current]);
+    return newInquiry;
+  },
+
+  async updateStoreInquiryStatus(
+    id: string,
+    status: 'new' | 'contacted' | 'closed'
+  ): Promise<boolean> {
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('store_inquiries').update({ status }).eq('id', id);
+      } catch (err) {
+        console.warn('Supabase updateStoreInquiryStatus error:', err);
+      }
+    }
+    const current = getLocalItem<StoreInquiry[]>('store_inquiries', []);
+    setLocalItem(
+      'store_inquiries',
+      current.map((item) => (item.id === id ? { ...item, status } : item))
+    );
+    return true;
+  },
+
+  async deleteStoreInquiry(id: string): Promise<boolean> {
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('store_inquiries').delete().eq('id', id);
+      } catch (err) {
+        console.warn('Supabase deleteStoreInquiry error:', err);
+      }
+    }
+    const current = getLocalItem<StoreInquiry[]>('store_inquiries', []);
+    setLocalItem('store_inquiries', current.filter((item) => item.id !== id));
     return true;
   },
 };
