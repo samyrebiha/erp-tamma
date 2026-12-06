@@ -161,17 +161,6 @@ export interface ShowroomSettings {
 }
 
 export interface DashboardStats {
-  currentMonthKey: string;
-  currentMonthLabel: string;
-  currentMonthSalesCount: number;
-  currentMonthSalesRevenue: number;
-  currentMonthVehiclesAddedCount: number;
-  currentMonthMiscRevenues: number;
-  currentMonthRentalsCount: number;
-  currentMonthRentalsRevenue: number;
-  currentMonthExpensesTotal: number;
-  currentMonthSales: Sale[];
-  currentMonthVehicles: Vehicle[];
   availableVehiclesCount: number;
   reservedVehiclesCount: number;
   soldVehiclesCount: number;

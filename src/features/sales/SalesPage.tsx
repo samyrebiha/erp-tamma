@@ -47,7 +47,6 @@ export const SalesPage: React.FC = () => {
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [salePrice, setSalePrice] = useState('');
   const [discount, setDiscount] = useState('0');
-  const [saleDate, setSaleDate] = useState(new Date().toISOString().split('T')[0]);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('bank_transfer');
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('paid');
   const [notes, setNotes] = useState('');
@@ -149,17 +148,15 @@ export const SalesPage: React.FC = () => {
         discount: Number(discount) || 0,
         paymentMethod,
         paymentStatus,
-        saleDate: saleDate || new Date().toISOString().split('T')[0],
         notes: notes.trim() || undefined,
       });
 
       setIsModalOpen(false);
-      // تنظيف النموذج وإعادة التاريخ لليوم
+      // تنظيف النموذج
       setSelectedVehicleId('');
       setSelectedCustomerId('');
       setSalePrice('');
       setDiscount('0');
-      setSaleDate(new Date().toISOString().split('T')[0]);
       setNotes('');
       await loadAll();
     } catch (err: any) {
@@ -233,7 +230,6 @@ export const SalesPage: React.FC = () => {
             icon={<Plus className="w-4 h-4" />}
             onClick={() => {
               setErrorMsg(null);
-              setSaleDate(new Date().toISOString().split('T')[0]);
               setIsModalOpen(true);
             }}
           >
@@ -464,15 +460,8 @@ export const SalesPage: React.FC = () => {
             </select>
           </div>
 
-          {/* السعر والتخفيض وتاريخ الطلب/التسليم */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Input
-              label="تاريخ الطلب / التسليم"
-              isRequired
-              type="date"
-              value={saleDate}
-              onChange={(e) => setSaleDate(e.target.value)}
-            />
+          {/* السعر والتخفيض بالدينار الجزائري */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input
               label="سعر البيع المتفق عليه"
               isRequired
