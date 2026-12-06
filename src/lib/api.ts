@@ -1106,6 +1106,7 @@ export const api = {
     discount: number;
     paymentMethod: any;
     paymentStatus: any;
+    saleDate?: string;
     notes?: string;
   }): Promise<Sale> {
     const vehicles = getLocalItem<Vehicle[]>('vehicles', DEFAULT_VEHICLES);
@@ -1119,13 +1120,14 @@ export const api = {
     const newSaleId = crypto.randomUUID();
     const referenceNumber = generateReferenceNumber('INV');
     const now = new Date().toISOString();
+    const effectiveSaleDate = saleData.saleDate || now.split('T')[0];
 
     const newSale: Sale = {
       id: newSaleId,
       reference_number: referenceNumber,
       vehicle_id: saleData.vehicleId,
       customer_id: saleData.customerId,
-      sale_date: new Date().toISOString().split('T')[0],
+      sale_date: effectiveSaleDate,
       sale_price: saleData.salePrice,
       discount: saleData.discount,
       payment_method: saleData.paymentMethod,
@@ -1149,7 +1151,7 @@ export const api = {
     // إذا كان Supabase متصلاً نستدعي الدالة الآمنة process_vehicle_sale
     if (isSupabaseConfigured) {
       try {
-        await supabase.rpc('process_vehicle_sale', {
+        const { data: rpcSaleId } = await supabase.rpc('process_vehicle_sale', {
           p_vehicle_id: saleData.vehicleId,
           p_customer_id: saleData.customerId,
           p_sale_price: saleData.salePrice,
@@ -1160,6 +1162,9 @@ export const api = {
           p_created_by: null,
           p_reference_number: referenceNumber,
         });
+        if (rpcSaleId && saleData.saleDate) {
+          await supabase.from('sales').update({ sale_date: effectiveSaleDate }).eq('id', rpcSaleId);
+        }
       } catch (err) {
         console.warn('Supabase process_vehicle_sale error:', err);
       }
@@ -1216,10 +1221,51 @@ export const api = {
   // 6. لوحة التحكم والمؤشرات (Dashboard Stats)
   // --------------------------------------------------
   async getDashboardStats(): Promise<DashboardStats> {
-    const vehicles = await this.getVehicles();
-    const sales = await this.getSales();
-    const customers = await this.getCustomers();
-    const suppliers = await this.getSuppliers();
+    const [vehicles, sales, customers, suppliers, revenues, rentals, showroomExpenses, workerTxs] =
+      await Promise.all([
+        this.getVehicles(),
+        this.getSales(),
+        this.getCustomers(),
+        this.getSuppliers(),
+        this.getRevenues(),
+        this.getRentals(),
+        this.getShowroomExpenses(),
+        this.getWorkerTransactions(),
+      ]);
+
+    const now = new Date();
+    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const currentMonthLabel = new Intl.DateTimeFormat('ar-DZ', {
+      month: 'long',
+      year: 'numeric',
+    }).format(now);
+
+    // تصفية بيانات الشهر الحالي فقط
+    const currentMonthSales = sales.filter((s) => (s.sale_date || '').startsWith(currentMonthKey));
+    const currentMonthSalesRevenue = currentMonthSales.reduce(
+      (sum, s) => sum + (s.sale_price - (s.discount || 0)),
+      0
+    );
+
+    const currentMonthVehicles = vehicles.filter((v) =>
+      (v.purchase_date || v.created_at || '').startsWith(currentMonthKey)
+    );
+
+    const currentMonthMiscRevenues = revenues
+      .filter((r) => (r.revenue_date || '').startsWith(currentMonthKey))
+      .reduce((sum, r) => sum + r.amount, 0);
+
+    const currentMonthRentals = rentals.filter(
+      (r) => r.status !== 'cancelled' && (r.start_date || '').startsWith(currentMonthKey)
+    );
+    const currentMonthRentalsRevenue = currentMonthRentals.reduce((sum, r) => sum + r.total_amount, 0);
+
+    const monthShowroomExp = showroomExpenses
+      .filter((e) => (e.expense_date || '').startsWith(currentMonthKey))
+      .reduce((sum, e) => sum + e.amount, 0);
+    const monthWorkerExp = workerTxs
+      .filter((t) => (t.transaction_date || '').startsWith(currentMonthKey))
+      .reduce((sum, t) => sum + t.amount, 0);
 
     const availableVehicles = vehicles.filter((v) => v.status === 'available');
     const reservedVehicles = vehicles.filter((v) => v.status === 'reserved');
@@ -1231,6 +1277,17 @@ export const api = {
     );
 
     return {
+      currentMonthKey,
+      currentMonthLabel,
+      currentMonthSalesCount: currentMonthSales.length,
+      currentMonthSalesRevenue,
+      currentMonthVehiclesAddedCount: currentMonthVehicles.length,
+      currentMonthMiscRevenues,
+      currentMonthRentalsCount: currentMonthRentals.length,
+      currentMonthRentalsRevenue,
+      currentMonthExpensesTotal: monthShowroomExp + monthWorkerExp,
+      currentMonthSales: currentMonthSales.slice(0, 5),
+      currentMonthVehicles: currentMonthVehicles.slice(0, 5),
       availableVehiclesCount: availableVehicles.length,
       reservedVehiclesCount: reservedVehicles.length,
       soldVehiclesCount: soldVehicles.length,
