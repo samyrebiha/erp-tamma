@@ -13,6 +13,7 @@ import {
   Copy,
   Check,
   AlertCircle,
+  TrendingDown,
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { Vehicle, VehicleStatus, IdentifierType, Supplier } from '../../types';
@@ -490,6 +491,15 @@ export const VehiclesPage: React.FC = () => {
                               title="طباعة بطاقة معلومات السيارة A4"
                             >
                               <Printer className="w-4 h-4" />
+                            </button>
+                          </Link>
+
+                          <Link to={`/revenues?lossVehicleId=${v.id}`}>
+                            <button
+                              className="p-1.5 rounded-[6px] border border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-600 hover:text-white transition-colors"
+                              title="تسجيل خسارة لهذه السيارة"
+                            >
+                              <TrendingDown className="w-4 h-4" />
                             </button>
                           </Link>
 

@@ -16,7 +16,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { api } from '../../lib/api';
-import { Sale, Vehicle, Customer, PaymentMethod, PaymentStatus, RevenueRecord } from '../../types';
+import { Sale, Vehicle, Customer, PaymentMethod, PaymentStatus, RevenueRecord, LossRecord } from '../../types';
 import { formatCurrency, formatDate } from '../../lib/utils';
 import {
   PAYMENT_METHOD_LABELS,
@@ -36,6 +36,7 @@ export const SalesPage: React.FC = () => {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [revenues, setRevenues] = useState<RevenueRecord[]>([]);
+  const [losses, setLosses] = useState<LossRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
   // نافذة البيع
@@ -79,16 +80,18 @@ export const SalesPage: React.FC = () => {
   const loadAll = async () => {
     try {
       setLoading(true);
-      const [salesData, vehiclesData, customersData, revenuesData] = await Promise.all([
+      const [salesData, vehiclesData, customersData, revenuesData, lossesData] = await Promise.all([
         api.getSales(),
         api.getVehicles(),
         api.getCustomers(),
         api.getRevenues(),
+        api.getLosses(),
       ]);
       setSales(salesData);
       setVehicles(vehiclesData);
       setCustomers(customersData);
       setRevenues(revenuesData);
+      setLosses(lossesData);
     } catch (err) {
       console.error('Error fetching sales data:', err);
     } finally {
@@ -270,6 +273,9 @@ export const SalesPage: React.FC = () => {
                   const linkedExtraRev = revenues
                     .filter((r) => r.sale_id === sale.id)
                     .reduce((sum, r) => sum + r.amount, 0);
+                  const linkedLoss = losses
+                    .filter((l) => l.sale_id === sale.id || l.vehicle_id === sale.vehicle_id)
+                    .reduce((sum, l) => sum + l.amount, 0);
                   const vin = sale.vehicle?.identifiers?.find((i) => i.identifier_type === 'vin')?.identifier_value;
 
                   return (
@@ -325,6 +331,11 @@ export const SalesPage: React.FC = () => {
                             + {formatCurrency(linkedExtraRev)} إيراد إضافي
                           </div>
                         )}
+                        {linkedLoss > 0 && (
+                          <div className="text-[10px] text-rose-700 font-bold mt-0.5">
+                            - {formatCurrency(linkedLoss)} خسارة
+                          </div>
+                        )}
                       </td>
 
                       {/* الدفع */}
@@ -348,6 +359,14 @@ export const SalesPage: React.FC = () => {
                             title="إضافة إيراد إضافي مرتبط بعملية البيع هذه"
                           >
                             + إيراد
+                          </Link>
+
+                          <Link
+                            to={`/revenues?lossSaleId=${sale.id}`}
+                            className="px-2 py-1 rounded-[6px] border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 font-bold text-[11px] transition-colors"
+                            title="تسجيل خسارة مرتبطة بعملية البيع هذه"
+                          >
+                            + خسارة
                           </Link>
 
                           <Link to={`/sales/${sale.id}/delivery-document`}>

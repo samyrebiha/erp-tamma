@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import {
   Download,
   DollarSign,
-  Car,
   TrendingUp,
   TrendingDown,
   AlertCircle,
@@ -16,6 +15,7 @@ import {
   Vehicle,
   Sale,
   RevenueRecord,
+  LossRecord,
   ShowroomExpense,
   WorkerTransaction,
   RentalContract,
@@ -23,12 +23,13 @@ import {
 import { formatCurrency, formatDate } from '../../lib/utils';
 import { Button } from '../../components/ui/Button';
 import { Card, StatCard } from '../../components/ui/Card';
-import { REVENUE_CATEGORIES } from '../revenues/RevenuesPage';
+import { REVENUE_CATEGORIES, LOSS_CATEGORIES } from '../revenues/RevenuesPage';
 
 export const ReportsPage: React.FC = () => {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
   const [revenues, setRevenues] = useState<RevenueRecord[]>([]);
+  const [losses, setLosses] = useState<LossRecord[]>([]);
   const [showroomExpenses, setShowroomExpenses] = useState<ShowroomExpense[]>([]);
   const [workerTxs, setWorkerTxs] = useState<WorkerTransaction[]>([]);
   const [rentals, setRentals] = useState<RentalContract[]>([]);
@@ -42,10 +43,11 @@ export const ReportsPage: React.FC = () => {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [v, s, rev, sExp, wTxs, rData] = await Promise.all([
+      const [v, s, rev, lossData, sExp, wTxs, rData] = await Promise.all([
         api.getVehicles(),
         api.getSales(),
         api.getRevenues(),
+        api.getLosses(),
         api.getShowroomExpenses(),
         api.getWorkerTransactions(),
         api.getRentals(),
@@ -53,6 +55,7 @@ export const ReportsPage: React.FC = () => {
       setVehicles(v);
       setSales(s);
       setRevenues(rev);
+      setLosses(lossData);
       setShowroomExpenses(sExp);
       setWorkerTxs(wTxs);
       setRentals(rData);
@@ -70,6 +73,7 @@ export const ReportsPage: React.FC = () => {
 
   const filteredSales = sales.filter((s) => matchMonth(s.sale_date));
   const filteredRevenues = revenues.filter((r) => matchMonth(r.revenue_date));
+  const filteredLosses = losses.filter((l) => matchMonth(l.loss_date));
   const filteredShowroomExp = showroomExpenses.filter((e) => matchMonth(e.expense_date));
   const filteredWorkerTxs = workerTxs.filter((t) => matchMonth(t.transaction_date));
   const filteredRentals = rentals.filter(
@@ -78,16 +82,19 @@ export const ReportsPage: React.FC = () => {
 
   const availableVehicles = vehicles.filter((v) => v.status === 'available');
 
-  // حساب الهامش الأولي للسيارات المباعة + الإيرادات الإضافية المربوطة بكل بيع
+  // حساب الهامش الأولي للسيارات المباعة + الإيرادات الإضافية المربوطة - الخسائر المربوطة بكل بيع/سيارة
   const salesWithMargin = filteredSales.map((sale) => {
     const v = vehicles.find((item) => item.id === sale.vehicle_id);
     const netSale = sale.sale_price - (sale.discount || 0);
     const linkedExtraRev = revenues
       .filter((r) => r.sale_id === sale.id)
       .reduce((sum, r) => sum + r.amount, 0);
+    const linkedLoss = losses
+      .filter((l) => l.sale_id === sale.id || l.vehicle_id === sale.vehicle_id)
+      .reduce((sum, l) => sum + l.amount, 0);
     const purchaseCost = (v?.purchase_price || 0) + (v?.extra_costs || 0);
     const initialMargin = v?.purchase_price
-      ? netSale + linkedExtraRev - purchaseCost
+      ? netSale + linkedExtraRev - purchaseCost - linkedLoss
       : null;
 
     return {
@@ -95,6 +102,7 @@ export const ReportsPage: React.FC = () => {
       vehicle: v,
       netSale,
       linkedExtraRev,
+      linkedLoss,
       purchasePrice: v?.purchase_price || null,
       extraCosts: v?.extra_costs || 0,
       totalCost: purchaseCost,
@@ -102,10 +110,18 @@ export const ReportsPage: React.FC = () => {
     };
   });
 
-  // الإيرادات المستقلة/العشوائية غير المربوطة بعقد بيع (لتفادي الازدواجية في حساب الصافي)
+  // الإيرادات والخسائر المستقلة غير المربوطة بعقد بيع (لتفادي الازدواجية في الصافي)
   const standaloneRevenues = filteredRevenues.filter((r) => !r.sale_id);
+  const soldVehicleIdsSet = new Set(filteredSales.map((s) => s.vehicle_id));
+  const soldIdsSet = new Set(filteredSales.map((s) => s.id));
+  const standaloneLosses = filteredLosses.filter(
+    (l) => !(l.sale_id && soldIdsSet.has(l.sale_id)) && !(l.vehicle_id && soldVehicleIdsSet.has(l.vehicle_id))
+  );
+
   const totalAllMiscRevenues = filteredRevenues.reduce((sum, r) => sum + r.amount, 0);
+  const totalAllLosses = filteredLosses.reduce((sum, l) => sum + l.amount, 0);
   const totalStandaloneRevenues = standaloneRevenues.reduce((sum, r) => sum + r.amount, 0);
+  const totalStandaloneLosses = standaloneLosses.reduce((sum, l) => sum + l.amount, 0);
   const totalRentalsRevenue = filteredRentals.reduce((sum, r) => sum + r.total_amount, 0);
 
   const totalSalesRevenue = filteredSales.reduce(
@@ -118,15 +134,13 @@ export const ReportsPage: React.FC = () => {
     0
   );
 
-  // إجمالي الربح الإجمالي (هوامش المبيعات شاملة إيراداتها المربوطة + الإيرادات العشوائية المستقلة + عائدات الكراء)
-  const totalGrossEarnings = totalSalesMargins + totalStandaloneRevenues + totalRentalsRevenue;
+  const totalGrossEarnings =
+    totalSalesMargins + totalStandaloneRevenues + totalRentalsRevenue - totalStandaloneLosses;
 
-  // إجمالي المصاريف التشغيلية للمعرض + سلاك ومصاريف وعمولات العمال
   const totalShowroomExpAmount = filteredShowroomExp.reduce((sum, e) => sum + e.amount, 0);
   const totalWorkersPayoutAmount = filteredWorkerTxs.reduce((sum, t) => sum + t.amount, 0);
   const totalOperatingOutflow = totalShowroomExpAmount + totalWorkersPayoutAmount;
 
-  // الصافي التشغيلي التقديري للمعرض
   const estimatedNetProfit = totalGrossEarnings - totalOperatingOutflow;
 
   const totalCurrentStockValue = availableVehicles.reduce(
@@ -134,7 +148,7 @@ export const ReportsPage: React.FC = () => {
     0
   );
 
-  // تصدير شامل إلى CSV (المبيعات + الإيرادات المتنوعة)
+  // تصدير شامل إلى CSV (المبيعات + الإيرادات + الخسائر)
   const exportToCSV = () => {
     const headers = [
       'النوع',
@@ -143,7 +157,7 @@ export const ReportsPage: React.FC = () => {
       'البيان / السيارة',
       'الطرف / المشتري',
       'المبلغ الصافي (د.ج)',
-      'التكلفة والمصاريف (د.ج)',
+      'التكلفة والخسائر (د.ج)',
       'الربح / العائد الصافي (د.ج)',
     ];
 
@@ -154,7 +168,7 @@ export const ReportsPage: React.FC = () => {
       item.vehicle ? `${item.vehicle.brand} ${item.vehicle.model}` : '—',
       item.sale.customer ? item.sale.customer.full_name : '—',
       item.netSale + item.linkedExtraRev,
-      item.totalCost,
+      item.totalCost + item.linkedLoss,
       item.initialMargin !== null ? item.initialMargin : 'غير مكتمل',
     ]);
 
@@ -169,11 +183,22 @@ export const ReportsPage: React.FC = () => {
       r.amount,
     ]);
 
+    const lossRows = standaloneLosses.map((l) => [
+      LOSS_CATEGORIES[l.category]?.label || 'خسارة',
+      l.reference_number,
+      l.loss_date,
+      l.title,
+      l.vehicle ? `${l.vehicle.brand} ${l.vehicle.model}` : '—',
+      0,
+      l.amount,
+      -l.amount,
+    ]);
+
     const csvContent =
       '\uFEFF' +
       [
         headers.join(','),
-        ...[...salesRows, ...revRows].map((row) =>
+        ...[...salesRows, ...revRows, ...lossRows].map((row) =>
           row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(',')
         ),
       ].join('\n');
@@ -201,10 +226,10 @@ export const ReportsPage: React.FC = () => {
       <div className="bg-surface rounded-card border border-border p-4 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-bold text-text-primary">
-            التقارير المالية الشاملة (المبيعات، الإيرادات، والمصاريف)
+            التقارير المالية الشاملة (المبيعات، الإيرادات، الخسائر، والمصاريف)
           </h3>
           <p className="text-xs text-text-muted mt-0.5">
-            مربوط تلقائياً بعقود المبيعات، تبويب الإيرادات المتنوعة، مصاريف المعرض، ومستحقات العمال
+            مربوط تلقائياً بعقود المبيعات، الإيرادات المتنوعة، الخسائر، مصاريف المعرض، ومستحقات العمال
           </p>
         </div>
 
@@ -254,9 +279,9 @@ export const ReportsPage: React.FC = () => {
           icon={<Sparkles className="w-5 h-5 text-emerald-600" />}
         />
         <StatCard
-          title="المصاريف التشغيلية والعمال"
-          value={formatCurrency(totalOperatingOutflow)}
-          subtitle={`معرض: ${formatCurrency(totalShowroomExpAmount)} • عمال: ${formatCurrency(totalWorkersPayoutAmount)}`}
+          title="المصاريف التشغيلية والخسائر"
+          value={formatCurrency(totalOperatingOutflow + totalAllLosses)}
+          subtitle={`مصاريف وعمال: ${formatCurrency(totalOperatingOutflow)} • خسائر: ${formatCurrency(totalAllLosses)}`}
           icon={<TrendingDown className="w-5 h-5 text-rose-600" />}
         />
         <StatCard
@@ -272,9 +297,10 @@ export const ReportsPage: React.FC = () => {
         <div className="flex items-center gap-2">
           <TrendingUp className="w-4 h-4 text-emerald-700 shrink-0" />
           <span>
-            <strong>ملخص العائدات الصافية:</strong> هامش المبيعات ({formatCurrency(totalSalesMargins)}) +
+            <strong>ملخص الصافي:</strong> هامش المبيعات ({formatCurrency(totalSalesMargins)}) +
             الإيرادات المستقلة والكراء ({formatCurrency(totalStandaloneRevenues + totalRentalsRevenue)}) -
-            مصاريف المعرض والعمال ({formatCurrency(totalOperatingOutflow)}) ={' '}
+            مصاريف المعرض والعمال ({formatCurrency(totalOperatingOutflow)}) -
+            الخسائر المستقلة ({formatCurrency(totalStandaloneLosses)}) ={' '}
             <strong className="font-latin text-sm">{formatCurrency(estimatedNetProfit)}</strong>
           </span>
         </div>
@@ -282,15 +308,15 @@ export const ReportsPage: React.FC = () => {
           to="/revenues"
           className="inline-flex items-center gap-1 font-bold text-emerald-800 hover:underline"
         >
-          <span>إدارة الإيرادات</span>
+          <span>إدارة الإيرادات والخسائر</span>
           <ArrowUpRight className="w-3.5 h-3.5" />
         </Link>
       </div>
 
-      {/* 1. جدول هوامش المبيعات والإيرادات المربوطة بها */}
+      {/* 1. جدول هوامش المبيعات والإيرادات والخسائر المربوطة بها */}
       <Card
-        title="أولاً: سجل هوامش السيارات المباعة والإيرادات المرتبطة بها"
-        subtitle="تفصيل كل عملية بيع، تكلفتها، وأي إيراد إضافي مربوط بنفس العقد"
+        title="أولاً: سجل هوامش السيارات المباعة"
+        subtitle="تفصيل كل عملية بيع، تكلفتها، وأي إيراد إضافي أو خسارة مربوطة بنفس العقد/السيارة"
       >
         {salesWithMargin.length === 0 ? (
           <p className="text-xs text-text-muted text-center py-6">
@@ -305,8 +331,9 @@ export const ReportsPage: React.FC = () => {
                   <th className="px-4 py-3">السيارة المباعة</th>
                   <th className="px-4 py-3">المشتري</th>
                   <th className="px-4 py-3">سعر البيع الصافي</th>
-                  <th className="px-4 py-3">إيراد إضافي مرتبط</th>
-                  <th className="px-4 py-3">إجمالي التكلفة والمصاريف</th>
+                  <th className="px-4 py-3">إيراد إضافي</th>
+                  <th className="px-4 py-3">خسارة مربوطة</th>
+                  <th className="px-4 py-3">التكلفة والمصاريف</th>
                   <th className="px-4 py-3">الهامش الكلي (د.ج)</th>
                 </tr>
               </thead>
@@ -327,6 +354,9 @@ export const ReportsPage: React.FC = () => {
                     </td>
                     <td className="px-4 py-3 font-latin font-bold text-indigo-700">
                       {item.linkedExtraRev > 0 ? `+ ${formatCurrency(item.linkedExtraRev)}` : '—'}
+                    </td>
+                    <td className="px-4 py-3 font-latin font-bold text-rose-700">
+                      {item.linkedLoss > 0 ? `- ${formatCurrency(item.linkedLoss)}` : '—'}
                     </td>
                     <td className="px-4 py-3 font-latin text-text-secondary">
                       {item.purchasePrice ? formatCurrency(item.totalCost) : '—'}
@@ -406,11 +436,61 @@ export const ReportsPage: React.FC = () => {
         )}
       </Card>
 
+      {/* 3. جدول الخسائر المسجلة */}
+      <Card
+        title="ثالثاً: سجل الخسائر المسجلة"
+        subtitle="الخسائر المرتبطة بالسيارات أو عقود البيع أو الخسائر اليدوية العامة"
+      >
+        {filteredLosses.length === 0 ? (
+          <p className="text-xs text-text-muted text-center py-6">
+            لا توجد خسائر مسجلة في هذه الفترة.
+          </p>
+        ) : (
+          <div className="overflow-x-auto -mx-5">
+            <table className="w-full text-right text-xs">
+              <thead className="bg-rose-50/60 border-b border-rose-200 text-rose-950 font-semibold">
+                <tr>
+                  <th className="px-4 py-3">المرجع</th>
+                  <th className="px-4 py-3">التاريخ</th>
+                  <th className="px-4 py-3">التصنيف</th>
+                  <th className="px-4 py-3">البيان</th>
+                  <th className="px-4 py-3">السيارة / العقد</th>
+                  <th className="px-4 py-3">القيمة (د.ج)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-divider">
+                {filteredLosses.map((l) => (
+                  <tr key={l.id} className="hover:bg-rose-50/30">
+                    <td className="px-4 py-3 font-mono font-latin font-bold text-rose-700">
+                      {l.reference_number}
+                    </td>
+                    <td className="px-4 py-3 font-latin text-text-secondary">
+                      {formatDate(l.loss_date)}
+                    </td>
+                    <td className="px-4 py-3 font-semibold">
+                      {LOSS_CATEGORIES[l.category]?.label || 'خسارة'}
+                    </td>
+                    <td className="px-4 py-3 font-bold text-text-primary">{l.title}</td>
+                    <td className="px-4 py-3 text-text-secondary">
+                      {l.vehicle ? `${l.vehicle.brand} ${l.vehicle.model}` : l.sale ? l.sale.reference_number : 'خسارة عامة'}
+                    </td>
+                    <td className="px-4 py-3 font-latin font-extrabold text-rose-700">
+                      - {formatCurrency(l.amount)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
       {/* تنويه محاسبي */}
       <div className="p-3 bg-amber-50 border border-amber-200 rounded-[8px] flex items-start gap-2.5 text-xs text-amber-900">
         <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
         <p>
-          <strong>ملاحظة:</strong> الإيرادات المربوطة مباشرة بعقد بيع تُضاف تلقائياً إلى هامش ذلك العقد في الجدول الأول دون تكرار احتسابها مرتين في الصافي التشغيلي للمعرض.
+          <strong>ملاحظة:</strong> الإيرادات والخسائر المربوطة مباشرة بعقد بيع أو بسيارة مباعة تُحتسب
+          تلقائياً ضمن هامش ذلك العقد في الجدول الأول دون تكرار خصمها أو إضافتها مرتين في الصافي العام.
         </p>
       </div>
     </div>

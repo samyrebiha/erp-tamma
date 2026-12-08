@@ -397,6 +397,35 @@ export interface RevenueRecord {
 }
 
 // ----------------------------------------------------
+// الخسائر والتكاليف الاستثنائية (Losses)
+// ----------------------------------------------------
+export type LossCategory =
+  | 'sale_loss'
+  | 'vehicle_damage'
+  | 'hidden_defect'
+  | 'price_drop'
+  | 'penalty_fine'
+  | 'unrecoverable_debt'
+  | 'other_loss';
+
+export interface LossRecord {
+  id: string;
+  reference_number: string;
+  category: LossCategory;
+  title: string;
+  amount: number;
+  loss_date: string;
+  payment_method: PaymentMethod;
+  sale_id?: string | null;
+  vehicle_id?: string | null;
+  notes?: string | null;
+  created_at: string;
+
+  sale?: Sale | null;
+  vehicle?: Vehicle | null;
+}
+
+// ----------------------------------------------------
 // المتجر الإلكتروني والتخصيص وطلبات الزبائن (Online Store)
 // ----------------------------------------------------
 export type StoreThemePreset =

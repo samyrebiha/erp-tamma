@@ -21,6 +21,7 @@ import {
   Worker,
   WorkerTransaction,
   RevenueRecord,
+  LossRecord,
   OnlineStoreConfig,
   StoreInquiry,
 } from '../types';
@@ -2206,6 +2207,121 @@ export const api = {
     }
     const current = getLocalItem<RevenueRecord[]>('revenues', []);
     setLocalItem('revenues', current.filter((r) => r.id !== id));
+    return true;
+  },
+
+  // --------------------------------------------------
+  // 14b. إدارة الخسائر (Losses - مربوطة بالمبيعات والسيارات والتقارير)
+  // --------------------------------------------------
+  async getLosses(): Promise<LossRecord[]> {
+    const [sales, vehicles] = await Promise.all([this.getSales(), this.getVehicles()]);
+
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabase
+          .from('losses')
+          .select('*')
+          .order('loss_date', { ascending: false });
+        if (!error && data) {
+          const list = (data as any[]).map((l) => ({
+            ...l,
+            amount: Number(l.amount) || 0,
+            sale: l.sale_id ? sales.find((s) => s.id === l.sale_id) || null : null,
+            vehicle: l.vehicle_id ? vehicles.find((v) => v.id === l.vehicle_id) || null : null,
+          })) as LossRecord[];
+          setLocalItem('losses', list);
+          return list;
+        }
+      } catch (err) {
+        console.warn('Supabase getLosses fallback:', err);
+      }
+    }
+
+    const local = getLocalItem<LossRecord[]>('losses', []);
+    return local.map((l) => ({
+      ...l,
+      sale: l.sale_id ? sales.find((s) => s.id === l.sale_id) || null : null,
+      vehicle: l.vehicle_id ? vehicles.find((v) => v.id === l.vehicle_id) || null : null,
+    }));
+  },
+
+  async createLoss(
+    data: Omit<LossRecord, 'id' | 'reference_number' | 'created_at' | 'sale' | 'vehicle'>
+  ): Promise<LossRecord> {
+    const id = crypto.randomUUID();
+    const reference_number = generateReferenceNumber('LOS');
+    const now = new Date().toISOString();
+
+    const dbPayload = {
+      ...data,
+      id,
+      reference_number,
+      amount: Math.max(0, Number(data.amount) || 0),
+      created_at: now,
+    };
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('losses').insert([dbPayload]);
+      } catch (err) {
+        console.warn('Supabase createLoss fallback:', err);
+      }
+    }
+
+    const current = getLocalItem<LossRecord[]>('losses', []);
+    setLocalItem('losses', [dbPayload, ...current]);
+    return dbPayload;
+  },
+
+  async updateLoss(
+    id: string,
+    updates: Partial<Omit<LossRecord, 'id' | 'reference_number' | 'created_at' | 'sale' | 'vehicle'>>
+  ): Promise<LossRecord> {
+    const current = getLocalItem<LossRecord[]>('losses', []);
+    const idx = current.findIndex((l) => l.id === id);
+    if (idx === -1) throw new Error('سجل الخسارة غير موجود');
+
+    const updated: LossRecord = {
+      ...current[idx],
+      ...updates,
+      amount: updates.amount !== undefined ? Math.max(0, Number(updates.amount)) : current[idx].amount,
+    };
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase
+          .from('losses')
+          .update({
+            category: updated.category,
+            title: updated.title,
+            amount: updated.amount,
+            loss_date: updated.loss_date,
+            payment_method: updated.payment_method,
+            sale_id: updated.sale_id,
+            vehicle_id: updated.vehicle_id,
+            notes: updated.notes,
+          })
+          .eq('id', id);
+      } catch (err) {
+        console.warn('Supabase updateLoss error:', err);
+      }
+    }
+
+    current[idx] = updated;
+    setLocalItem('losses', current);
+    return updated;
+  },
+
+  async deleteLoss(id: string): Promise<boolean> {
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('losses').delete().eq('id', id);
+      } catch (err) {
+        console.warn('Supabase deleteLoss error:', err);
+      }
+    }
+    const current = getLocalItem<LossRecord[]>('losses', []);
+    setLocalItem('losses', current.filter((l) => l.id !== id));
     return true;
   },
 

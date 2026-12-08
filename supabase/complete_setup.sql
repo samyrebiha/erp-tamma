@@ -769,6 +769,39 @@ CREATE POLICY "revenues_insert" ON public.revenues FOR INSERT WITH CHECK (title 
 CREATE POLICY "revenues_update" ON public.revenues FOR UPDATE USING (id IS NOT NULL) WITH CHECK (id IS NOT NULL);
 CREATE POLICY "revenues_delete" ON public.revenues FOR DELETE USING (id IS NOT NULL);
 
+-- جدول الخسائر والتكاليف الاستثنائية (losses)
+CREATE TABLE IF NOT EXISTS public.losses (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    reference_number TEXT NOT NULL UNIQUE,
+    category TEXT NOT NULL DEFAULT 'other_loss',
+    title TEXT NOT NULL,
+    amount NUMERIC(14,2) NOT NULL CHECK (amount >= 0),
+    loss_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    payment_method TEXT NOT NULL DEFAULT 'cash',
+    sale_id UUID REFERENCES public.sales(id) ON DELETE SET NULL,
+    vehicle_id UUID REFERENCES public.vehicles(id) ON DELETE SET NULL,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_losses_sale_id ON public.losses (sale_id);
+CREATE INDEX IF NOT EXISTS idx_losses_vehicle_id ON public.losses (vehicle_id);
+ALTER TABLE public.losses ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+    DROP POLICY IF EXISTS "losses_select" ON public.losses;
+    DROP POLICY IF EXISTS "losses_insert" ON public.losses;
+    DROP POLICY IF EXISTS "losses_update" ON public.losses;
+    DROP POLICY IF EXISTS "losses_delete" ON public.losses;
+EXCEPTION WHEN OTHERS THEN NULL;
+END $$;
+
+CREATE POLICY "losses_select" ON public.losses FOR SELECT USING (title IS NOT NULL);
+CREATE POLICY "losses_insert" ON public.losses FOR INSERT WITH CHECK (title IS NOT NULL AND amount >= 0);
+CREATE POLICY "losses_update" ON public.losses FOR UPDATE USING (id IS NOT NULL) WITH CHECK (id IS NOT NULL);
+CREATE POLICY "losses_delete" ON public.losses FOR DELETE USING (id IS NOT NULL);
+
 -- إعدادات المتجر الإلكتروني وطلبات الزبائن (online_store_settings & store_inquiries)
 CREATE TABLE IF NOT EXISTS public.online_store_settings (
     id UUID PRIMARY KEY DEFAULT '00000000-0000-0000-0000-000000000002',
