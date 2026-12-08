@@ -14,7 +14,32 @@ import {
   User,
   Trash2,
   TrendingUp,
+  TrendingDown,
+  ArrowUpRight,
+  ArrowDownRight,
+  BarChart3,
+  Award,
 } from 'lucide-react';
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from 'recharts';
+import {
+  PeriodPreset,
+  isDateInPeriod,
+  getRecentMonthKeys,
+  getArabicMonthLabel,
+  getMonthKey,
+  calcTrend,
+  formatMillionsCompact,
+} from '../../lib/analytics';
 import { api } from '../../lib/api';
 import { Sale, Vehicle, Customer, PaymentMethod, PaymentStatus, RevenueRecord, LossRecord } from '../../types';
 import { formatCurrency, formatDate } from '../../lib/utils';
@@ -38,6 +63,13 @@ export const SalesPage: React.FC = () => {
   const [revenues, setRevenues] = useState<RevenueRecord[]>([]);
   const [losses, setLosses] = useState<LossRecord[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // فلاتر الفترة الزمنية والبحث في المبيعات
+  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>('all');
+  const [customMonth, setCustomMonth] = useState(getMonthKey());
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
 
   // نافذة البيع
   const [isModalOpen, setIsModalOpen] = useState(Boolean(preselectedVehicleId));
@@ -206,6 +238,79 @@ export const SalesPage: React.FC = () => {
     }
   };
 
+  // تصفية المبيعات حسب الفترة المختارة والبحث
+  const periodOpts = { preset: periodPreset, customMonth, dateFrom, dateTo };
+  const periodSales = sales.filter((s) => isDateInPeriod(s.sale_date, periodOpts));
+  const filteredSales = periodSales.filter((s) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase().trim();
+    return (
+      s.reference_number.toLowerCase().includes(q) ||
+      (s.customer?.full_name && s.customer.full_name.toLowerCase().includes(q)) ||
+      (s.vehicle && `${s.vehicle.brand} ${s.vehicle.model}`.toLowerCase().includes(q))
+    );
+  });
+
+  // مؤشرات المبيعات للفترة المختارة + أسهم المقارنة بالشهر الماضي
+  const now = new Date();
+  const thisMonthKey = getMonthKey(now);
+  const lastMonthKey = getMonthKey(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+
+  const thisMonthRev = sales
+    .filter((s) => (s.sale_date || '').startsWith(thisMonthKey))
+    .reduce((sum, s) => sum + (s.sale_price - (s.discount || 0)), 0);
+  const lastMonthRev = sales
+    .filter((s) => (s.sale_date || '').startsWith(lastMonthKey))
+    .reduce((sum, s) => sum + (s.sale_price - (s.discount || 0)), 0);
+  const salesRevTrend = calcTrend(thisMonthRev, lastMonthRev);
+
+  const thisMonthCount = sales.filter((s) => (s.sale_date || '').startsWith(thisMonthKey)).length;
+  const lastMonthCount = sales.filter((s) => (s.sale_date || '').startsWith(lastMonthKey)).length;
+  const salesCountTrend = calcTrend(thisMonthCount, lastMonthCount);
+
+  const totalPeriodNet = periodSales.reduce(
+    (sum, s) => sum + (s.sale_price - (s.discount || 0)),
+    0
+  );
+  const avgSaleValue = periodSales.length > 0 ? totalPeriodNet / periodSales.length : 0;
+  const paidSalesCount = periodSales.filter((s) => s.payment_status === 'paid').length;
+  const paidRate = periodSales.length > 0 ? Math.round((paidSalesCount / periodSales.length) * 100) : 0;
+
+  // بيانات المنحنى الشهري للمبيعات (آخر 6 أشهر أو الأشهر المتوفرة)
+  const monthKeys = Array.from(
+    new Set([
+      ...getRecentMonthKeys(6),
+      ...sales.map((s) => (s.sale_date || '').slice(0, 7)).filter(Boolean),
+    ])
+  )
+    .sort()
+    .slice(-8);
+
+  const monthlySalesChartData = monthKeys.map((mk) => {
+    const mSales = sales.filter((s) => (s.sale_date || '').startsWith(mk));
+    const total = mSales.reduce((sum, s) => sum + (s.sale_price - (s.discount || 0)), 0);
+    return {
+      month: getArabicMonthLabel(mk),
+      revenue: total,
+      count: mSales.length,
+    };
+  });
+
+  // أعمدة المبيعات حسب الماركة في الفترة المختارة
+  const brandStatsMap = periodSales.reduce<Record<string, { brand: string; total: number; count: number }>>(
+    (acc, s) => {
+      const b = s.vehicle?.brand || 'أخرى';
+      if (!acc[b]) acc[b] = { brand: b, total: 0, count: 0 };
+      acc[b].total += s.sale_price - (s.discount || 0);
+      acc[b].count += 1;
+      return acc;
+    },
+    {}
+  );
+  const brandChartData = Object.values(brandStatsMap)
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 6);
+
   return (
     <div className="space-y-6">
       {/* شريط الإجراءات والترويسة مع ربط مباشر بالإيرادات */}
@@ -213,7 +318,7 @@ export const SalesPage: React.FC = () => {
         <div>
           <h3 className="text-sm font-bold text-text-primary">سجل عمليات البيع والتسليم</h3>
           <p className="text-xs text-text-muted mt-0.5">
-            توثيق تسليم السيارات للمشترين وإصدار وثائق التسليم الرسمية A4 (مربوط بقسم الإيرادات والتقارير)
+            تحليل تفاعلي للمبيعات، الأسهم والمنحنيات الشهرية، وإصدار وثائق التسليم الرسمية A4
           </p>
         </div>
 
@@ -241,16 +346,245 @@ export const SalesPage: React.FC = () => {
         </div>
       </div>
 
+      {/* بطاقات المؤشرات الاحترافية مع الأسهم التفاعلية ↑ ↓ */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-surface p-4 rounded-card border border-border shadow-2xs">
+          <div className="flex items-center justify-between text-xs text-text-muted font-semibold">
+            <span>إجمالي المبيعات (للفترة)</span>
+            <span
+              className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-latin font-bold ${
+                salesRevTrend.direction === 'up'
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : salesRevTrend.direction === 'down'
+                  ? 'bg-rose-50 text-rose-700'
+                  : 'bg-slate-100 text-slate-600'
+              }`}
+              title="مقارنة هذا الشهر بالشهر الماضي"
+            >
+              {salesRevTrend.direction === 'up' && <ArrowUpRight className="w-3.5 h-3.5" />}
+              {salesRevTrend.direction === 'down' && <ArrowDownRight className="w-3.5 h-3.5" />}
+              {salesRevTrend.label}
+            </span>
+          </div>
+          <div className="text-xl font-extrabold text-navy font-latin mt-1.5">
+            {formatCurrency(totalPeriodNet)}
+          </div>
+          <div className="text-[11px] text-text-muted mt-1">
+            مؤشر السهم: مقارنة الشهر الحالي بالماضي
+          </div>
+        </div>
+
+        <div className="bg-surface p-4 rounded-card border border-border shadow-2xs">
+          <div className="flex items-center justify-between text-xs text-text-muted font-semibold">
+            <span>السيارات المباعة</span>
+            <span
+              className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-latin font-bold ${
+                salesCountTrend.direction === 'up'
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : salesCountTrend.direction === 'down'
+                  ? 'bg-rose-50 text-rose-700'
+                  : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              {salesCountTrend.direction === 'up' && <ArrowUpRight className="w-3.5 h-3.5" />}
+              {salesCountTrend.direction === 'down' && <ArrowDownRight className="w-3.5 h-3.5" />}
+              {salesCountTrend.label}
+            </span>
+          </div>
+          <div className="text-xl font-extrabold text-primary font-latin mt-1.5">
+            {periodSales.length} <span className="text-xs font-sans font-bold">سيارة</span>
+          </div>
+          <div className="text-[11px] text-text-muted mt-1">
+            هذا الشهر: <strong className="font-latin">{thisMonthCount}</strong> سيارة
+          </div>
+        </div>
+
+        <div className="bg-surface p-4 rounded-card border border-border shadow-2xs">
+          <div className="flex items-center justify-between text-xs text-text-muted font-semibold">
+            <span>متوسط قيمة البيعة</span>
+            <Award className="w-4 h-4 text-amber-600" />
+          </div>
+          <div className="text-xl font-extrabold text-text-primary font-latin mt-1.5">
+            {formatCurrency(avgSaleValue)}
+          </div>
+          <div className="text-[11px] text-text-muted mt-1">معدل سعر السيارة المباعة</div>
+        </div>
+
+        <div className="bg-surface p-4 rounded-card border border-border shadow-2xs">
+          <div className="flex items-center justify-between text-xs text-text-muted font-semibold">
+            <span>نسبة العقود المدفوعة</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+          </div>
+          <div className="text-xl font-extrabold text-emerald-700 font-latin mt-1.5">
+            {paidRate}%
+          </div>
+          <div className="text-[11px] text-text-muted mt-1">
+            {paidSalesCount} من {periodSales.length} عقد مسدد بالكامل
+          </div>
+        </div>
+      </div>
+
+      {/* الرسوم البيانية التفاعلية (منحنى المبيعات الشهرية + أعمدة الماركات) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* منحنى تطور المبيعات الشهرية */}
+        <div className="lg:col-span-7 bg-surface rounded-card border border-border p-4 shadow-2xs">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h4 className="text-xs font-extrabold text-navy flex items-center gap-1.5">
+                <TrendingUp className="w-4 h-4 text-primary" />
+                <span>منحنى تطور المبيعات الشهرية (د.ج)</span>
+              </h4>
+              <p className="text-[11px] text-text-muted">تتبع نمو المبيعات عبر الأشهر</p>
+            </div>
+          </div>
+
+          <div className="h-56 w-full" dir="ltr">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={monthlySalesChartData} margin={{ top: 10, right: 15, left: 0, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="salesRevGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#1D4ED8" stopOpacity={0.32} />
+                    <stop offset="95%" stopColor="#1D4ED8" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#64748B' }} />
+                <YAxis tickFormatter={formatMillionsCompact} tick={{ fontSize: 10, fill: '#64748B' }} width={58} />
+                <Tooltip
+                  formatter={(value: any) => [formatCurrency(Number(value)), 'صافي المبيعات']}
+                  contentStyle={{ borderRadius: '10px', fontSize: '12px', direction: 'rtl' }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="revenue"
+                  stroke="#1D4ED8"
+                  strokeWidth={2.5}
+                  fillOpacity={1}
+                  fill="url(#salesRevGrad)"
+                  dot={{ r: 4, fill: '#1D4ED8', strokeWidth: 2, stroke: '#fff' }}
+                  activeDot={{ r: 6 }}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* أعمدة المبيعات حسب الماركة */}
+        <div className="lg:col-span-5 bg-surface rounded-card border border-border p-4 shadow-2xs">
+          <div className="mb-3">
+            <h4 className="text-xs font-extrabold text-navy flex items-center gap-1.5">
+              <BarChart3 className="w-4 h-4 text-emerald-600" />
+              <span>أعمدة المبيعات حسب الماركة</span>
+            </h4>
+            <p className="text-[11px] text-text-muted">أكثر الماركات مبيعاً في الفترة المحددة</p>
+          </div>
+
+          {brandChartData.length === 0 ? (
+            <div className="h-56 flex items-center justify-center text-xs text-text-muted">
+              لا توجد بيانات مبيعات لعرض الأعمدة
+            </div>
+          ) : (
+            <div className="h-56 w-full" dir="ltr">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={brandChartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis dataKey="brand" tick={{ fontSize: 10, fill: '#64748B' }} />
+                  <YAxis tickFormatter={formatMillionsCompact} tick={{ fontSize: 10, fill: '#64748B' }} width={55} />
+                  <Tooltip
+                    formatter={(value: any) => [formatCurrency(Number(value)), 'قيمة المبيعات']}
+                    contentStyle={{ borderRadius: '10px', fontSize: '12px', direction: 'rtl' }}
+                  />
+                  <Bar dataKey="total" fill="#059669" radius={[6, 6, 0, 0]} maxBarSize={38} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* شريط اختيار الفترة الزمنية والبحث */}
+      <div className="bg-surface rounded-card border border-border p-4 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { id: 'all', label: 'كل الفترات' },
+            { id: 'this_month', label: 'هذا الشهر' },
+            { id: 'last_month', label: 'الشهر الماضي' },
+            { id: 'last_3_months', label: 'آخر 3 أشهر' },
+            { id: 'last_6_months', label: 'آخر 6 أشهر' },
+            { id: 'this_year', label: 'هذه السنة' },
+            { id: 'custom_month', label: 'تحديد شهر' },
+            { id: 'custom_range', label: 'فترة مخصصة' },
+          ].map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setPeriodPreset(p.id as PeriodPreset)}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                periodPreset === p.id
+                  ? 'bg-navy text-white border-navy shadow-2xs'
+                  : 'bg-page text-text-secondary border-border hover:bg-white'
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative flex-1 min-w-[220px] max-w-md">
+            <Search className="w-4 h-4 text-text-muted absolute right-3.5 top-2.5" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="ابحث برقم الوثيقة، اسم العميل، أو السيارة..."
+              className="w-full rounded-[8px] border border-border bg-page pr-10 pl-3 py-2 text-xs focus:bg-white focus:border-primary focus:outline-none"
+            />
+          </div>
+
+          {periodPreset === 'custom_month' && (
+            <div className="flex items-center gap-2 text-xs">
+              <span className="text-text-muted">اختر الشهر:</span>
+              <input
+                type="month"
+                value={customMonth}
+                onChange={(e) => setCustomMonth(e.target.value)}
+                className="rounded-[8px] border border-border bg-page px-3 py-1.5 text-xs font-latin"
+              />
+            </div>
+          )}
+
+          {periodPreset === 'custom_range' && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-text-muted">من:</span>
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="rounded-[8px] border border-border bg-page px-2.5 py-1.5 text-xs font-latin"
+              />
+              <span className="text-text-muted">إلى:</span>
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="rounded-[8px] border border-border bg-page px-2.5 py-1.5 text-xs font-latin"
+              />
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* جدول المبيعات */}
       <div className="bg-surface rounded-card border border-border overflow-hidden shadow-xs">
         {loading ? (
           <div className="p-8 text-center text-xs text-text-muted">جاري تحميل سجل المبيعات...</div>
-        ) : sales.length === 0 ? (
+        ) : filteredSales.length === 0 ? (
           <div className="p-12 text-center">
             <Receipt className="w-12 h-12 text-text-muted mx-auto mb-3 opacity-40" />
-            <h4 className="text-sm font-bold text-text-primary">لم يتم تسجيل أي عمليات بيع بعد</h4>
+            <h4 className="text-sm font-bold text-text-primary">لا توجد عمليات بيع مطابقة لهذه الفترة</h4>
             <p className="text-xs text-text-muted mt-1">
-              قم باختيار سيارة من المخزون وتسجيل عملية بيع وتوليد وثيقة تسليم رسمية.
+              جرب تغيير الفترة الزمنية أو قم بتسجيل عملية بيع جديدة.
             </p>
           </div>
         ) : (
@@ -268,7 +602,7 @@ export const SalesPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-divider">
-                {sales.map((sale) => {
+                {filteredSales.map((sale) => {
                   const netPrice = sale.sale_price - (sale.discount || 0);
                   const linkedExtraRev = revenues
                     .filter((r) => r.sale_id === sale.id)
