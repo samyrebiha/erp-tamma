@@ -113,3 +113,4 @@ export function formatMillionsCompact(val: number): string {
   }
   return String(val);
 }
+
